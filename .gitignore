@@ -1,0 +1,21 @@
+# Dependencies and builds
+node_modules/
+dist/
+build/
+.wrangler/
+.pio/
+sdkconfig.old
+managed_components/
+
+# Secrets, never commit
+.env
+.env.*
+.dev.vars
+secrets.h
+*.pem
+*.key
+
+# OS and editors
+.DS_Store
+.vscode/
+.idea/

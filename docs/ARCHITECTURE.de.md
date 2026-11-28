@@ -1,0 +1,203 @@
+# SmartBell Architektur
+
+> English version: [ARCHITECTURE.md](ARCHITECTURE.md)
+
+## 1. Was SmartBell ist
+
+SmartBell ist eine Wecker-Plattform für Kinder. Jedes Kind hat einen eigenen Wecker mit rundem Touch-Display, steuert ihn von seinem iPhone oder iPad und setzt gemeinsam mit Claude eigene Ideen um, ohne programmieren zu müssen.
+
+Es beginnt als Familienprojekt. Von Anfang an ist es so gebaut, dass später Freunde und andere Familien dazukommen können, zum Beispiel wenn ein SmartBell als Geburtstagsgeschenk verschenkt wird.
+
+## 2. Grundsätze
+
+1. **Der Wecker klingelt immer.** Nichts, was ein Benutzer, Skin, Skript-App oder Plugin tut, kann den Alarm im Kern stoppen. Weckzeiten liegen auf dem Gerät und funktionieren ohne WLAN und ohne Server.
+2. **Ein geschützter Kern, drei Wege zur Erweiterung.** Skins, Skript-Apps und Plugins liegen über dem Kern und verändern ihn nie (Abschnitt 6).
+3. **Erst Software, dann Hardware.** Alles außer der Firmware lässt sich in einem Browser-Simulator bauen und testen, bevor ein Board da ist.
+4. **Mehrere Familien von Anfang an.** Benutzer gehören immer zu einer Familie. Jede Familie hat einen eigenen Admin.
+5. **Nach Fähigkeiten.** Jedes Gerät meldet, was es kann. Der Server bietet nur Skins, Apps und Plugins an, die dazu passen.
+6. **Schutz der Kinder als Standard.** Öffentliche Inhalte zeigen nur einen Spitznamen. Keine echten Namen und keine persönlichen Daten an öffentlichen Orten, auch nicht in diesem Repository.
+7. **Zweisprachig.** Alles, was Benutzer sehen, gibt es auf Deutsch und Englisch. Die Dokumentation ist englisch, mit einer deutschen `.de.md` daneben.
+
+## 3. Systemüberblick
+
+```mermaid
+flowchart LR
+  subgraph Device["SmartBell-Gerät (ESP32-S3)"]
+    Core["Kern: Zeit, Alarm, Ton, Updates, Serververbindung"]
+    Script["Skript-Laufzeit (abgeschottet)"]
+    PluginHost["Plugin-Lader (ELF Loader)"]
+    Board["Board-Schicht: Display, Touch, Audio, Strom"]
+  end
+
+  subgraph Cloud["Server (Cloudflare)"]
+    API["API (Workers)"]
+    Live["Geräteverbindungen (Durable Objects)"]
+    DB[("D1-Datenbank")]
+    Files[("R2: Skins, Apps, Plugins, Firmware")]
+  end
+
+  App["SmartBell-App (PWA auf iPhone/iPad)"]
+  Web["Projektseite + öffentliche Galerie"]
+  Sim["Browser-Simulator"]
+  Ext["Externe Dienste: Spotify, Anthropic API"]
+
+  Core <-->|WebSocket| Live
+  Sim <-->|WebSocket| Live
+  App <--> API
+  Web --> API
+  API --> DB
+  API --> Files
+  Live --> DB
+  API <--> Ext
+```
+
+| Teil | Technik | Hinweis |
+|---|---|---|
+| Firmware | ESP-IDF, LVGL 9 | ESP-IDF wird für den Plugin-Lader zur Laufzeit gebraucht. |
+| Simulator | Dieselbe LVGL-Oberfläche als WebAssembly | Ein Code für Gerät und Browser. |
+| Server | Cloudflare Workers, Durable Objects, D1, R2 | Gleiche Plattform wie DoorSign. Ausgerollt über GitHub, nie vom eigenen Rechner. |
+| App | PWA (installierbare Web-App) | Gleicher Weg wie bei DoorSign. Läuft auf iPhone und iPad. |
+| Projektseite | Statische Seite auf Cloudflare Pages | Beschreibt das Projekt, zeigt die öffentliche Galerie. |
+
+## 4. Datenmodell
+
+```mermaid
+erDiagram
+  FAMILY ||--o{ MEMBER : hat
+  MEMBER ||--o{ PASSKEY : "meldet sich an mit"
+  MEMBER ||--o{ DEVICE : besitzt
+  DEVICE ||--o{ ALARM : speichert
+  DEVICE ||--o{ INSTALLATION : hat
+  MEMBER ||--o{ ASSET : erstellt
+  ASSET ||--o{ ASSET_VERSION : Versionen
+  INSTALLATION }o--|| ASSET_VERSION : installiert
+  MEMBER ||--o{ LINKED_ACCOUNT : verknuepft
+  MEMBER ||--o| AI_PROFILE : "vom Familien-Admin gesetzt"
+```
+
+- **Familie**: der Mandant. Alles Private gehört zu einer Familie.
+- **Mitglied**: eine Person in einer Familie, Rolle `admin` (ein Elternteil) oder `member` (ein Kind). Hat einen öffentlichen Spitznamen.
+- **Maintainer**: Rolle über allen Familien. Gibt öffentliche Inhalte frei und signiert Plugins.
+- **Gerät**: ein SmartBell, gehört genau einem Mitglied. Speichert sein Fähigkeitsprofil (Abschnitt 7).
+- **Alarm**: Plan nach Wochentagen, Ton, Snooze-Regeln. Wird auf das Gerät gespiegelt, und das Gerät entscheidet, wann es klingelt.
+- **Asset**: ein Skin, eine Skript-App oder ein Plugin, mit Versionen. Sichtbarkeit `privat`, `familie` oder `öffentlich`. Öffentlich braucht die Freigabe des Maintainers.
+- **Installation**: welche Asset-Version auf welchem Gerät läuft.
+- **Verknüpftes Konto**: Verbindung eines Mitglieds zu einem externen Dienst, zum Beispiel Spotify. Zugangsdaten liegen verschlüsselt auf dem Server, nie auf dem Gerät.
+- **KI-Profil**: pro Mitglied, vom Familien-Admin festgelegt: erlaubt oder nicht, Zeitlimits, erlaubte Themen.
+
+Ein Mitglied sieht nur seine eigenen Geräte, Weckzeiten, Installationen und privaten Assets. Ein Familien-Admin sieht alles in seiner Familie. Niemand sieht in eine andere Familie.
+
+## 5. Anmeldung und Zugriff
+
+- **Anmeldung mit Passkeys (Face ID / Touch ID).** Keine Passwörter.
+- **Einladungen.** Ein Familien-Admin lädt ein Mitglied per Link oder QR-Code ein, der nach einiger Zeit abläuft. Das Mitglied öffnet ihn auf seinem iPhone oder iPad und legt einen Passkey an. Geht ein Gerät verloren, gibt es eine neue Einladung.
+- **Koppeln eines Geräts.** Ein neuer SmartBell zeigt einen kurzen Code auf dem Display. Der Besitzer gibt ihn in der App ein. Der Server stellt dann einen Geräteschlüssel aus, den das Gerät speichert.
+- **Sitzungen** laufen über HTTP-only-Cookies. Jeder API-Aufruf wird gegen Familie und Mitglied geprüft.
+
+## 6. SmartBell erweitern
+
+| | Skin | Skript-App | Plugin |
+|---|---|---|---|
+| Was es ist | Eine Beschreibung, wie der Wecker aussieht | Ein kleines Programm für den Wecker | Eine neue Funktion in echtem Code |
+| Format | JSON-Beschreibung + Bilder/Schriften | Skript + Beschreibung | Signiertes ELF-Modul |
+| Läuft | Wird vom Kern dargestellt | Abgeschottet auf dem Gerät und im Simulator | Wird zur Laufzeit aus dem PSRAM geladen |
+| Wer kann es bauen | Jeder | Jeder, mit Claude | Wird von der CI aus diesem Repo gebaut |
+| Installation braucht | Besitzer | Besitzer | Freigabe des Familien-Admins |
+| Öffentlich braucht | Freigabe des Maintainers | Freigabe des Maintainers | Signatur des Maintainers |
+| Kann es den Alarm stören? | Nein | Nein | Abgesichert, siehe unten |
+
+### Skins
+Nur Beschreibung, kein Code. Layouts nutzen relative Maße und können Varianten für runde und eckige Displays haben, damit ein Skin auf mehrere Geräte passt. Der Server prüft jeden Skin gegen ein Schema.
+
+### Skript-Apps
+Ein Skript plus eine Beschreibung, welche Rechte es braucht (Display, Touch, Ton, Timer, Speicher, Netzwerk). Skripte sehen nur die Schnittstelle des Kerns. Sie können keine eigenen Netzwerkverbindungen öffnen: Anfragen laufen über den Server, der nur freigegebene Adressen erlaubt. Jedes Skript hat Grenzen für Rechenzeit und Speicher. Vorgeschlagene Sprache ist Lua (klein, gut abzuschotten, Claude kennt sie gut). Die Entscheidung fällt in Meilenstein 4.
+
+### Plugins
+Plugins bringen Funktionen, die Skripte nicht können, zum Beispiel Audio-Streaming oder Sprache. Sie werden zur Laufzeit mit Espressifs Komponente `elf_loader` geladen, die auf dem ESP32-S3 Code aus dem PSRAM ausführen kann. Die Firmware im Kern bleibt unverändert.
+
+Plugins laufen nicht abgeschottet, deshalb sind sie abgesichert:
+- **Signiert.** Die CI baut jedes Plugin aus `plugins/` für jede Chip-Architektur und signiert es mit dem Maintainer-Schlüssel. Das Gerät lädt nur Plugins mit gültiger Signatur.
+- **Freigegeben.** Der Familien-Admin muss jedes Plugin freigeben, bevor es auf ein Gerät kommt.
+- **Notfallmodus.** Stürzt das Gerät kurz nach dem Laden von Plugins ab, startet es beim nächsten Mal ohne Plugins und meldet das Problem. Der Alarm funktioniert weiter.
+- **Versionierte Schnittstelle.** Der Kern bietet eine versionierte C-Schnittstelle. Ein Plugin gibt an, welche Version es braucht.
+
+### Updates der Kern-Firmware
+Selten und nur durch den Maintainer. Über WLAN mit zwei Partitionen: Besteht ein neues Image seinen Selbsttest nicht, springt das Gerät von selbst auf die alte Version zurück.
+
+## 7. Fähigkeiten eines Geräts
+
+Jedes Gerät meldet beim Koppeln ein Fähigkeitsprofil:
+
+```json
+{
+  "board": "waveshare-esp32-s3-touch-amoled-1.43c",
+  "arch": "xtensa",
+  "display": { "shape": "round", "width": 466, "height": 466 },
+  "touch": true,
+  "audioOut": true,
+  "mic": true,
+  "imu": false,
+  "rtc": false,
+  "battery": true,
+  "psramMB": 8
+}
+```
+
+Der Server bietet damit nur passende Assets an. Günstigere Boards ohne PSRAM können voraussichtlich Skins und Skript-Apps, aber keine Plugins.
+
+## 8. Kinder bauen mit Claude
+
+- Claude-Konten gibt es erst ab 18. Kinder arbeiten über das Konto eines Elternteils mit Claude, und der Elternteil ist dabei.
+- `CLAUDE.md` enthält die Regeln für diese Sitzungen: einfache Sprache, nur im eigenen Ordner des Kindes unter `creations/` arbeiten, nie den Kern anfassen, nie nach persönlichen Daten fragen.
+- Jede Änderung kommt in einen eigenen Branch. Die CI baut und prüft sie. Der Familien-Admin gibt sie frei, bevor sie auf ein Gerät kommt.
+- Ordner in `creations/` tragen den Spitznamen des Kindes, nie den echten Namen.
+
+## 9. Externe Dienste und KI
+
+- **Spotify.** Jedes Mitglied verknüpft sein eigenes Spotify-Konto (OAuth). Der Entwicklermodus von Spotify verlangt derzeit ein Premium-Konto für den App-Besitzer und erlaubt bis zu fünf freigeschaltete Benutzer pro App. Das reicht für eine Familie. Weitere Familien brauchen eine eigene App-ID oder eine Freigabe von Spotify. Ob Musik direkt auf dem Gerät abgespielt werden kann, prüfen wir in Meilenstein 8.
+- **Claude (Anthropic API).** Mitglieder melden sich nie bei Claude an. Der Server ruft die API mit dem Schlüssel des Maintainers auf. Anthropic erlaubt Produkte für Minderjährige nur mit zusätzlichen Schutzmaßnahmen, deshalb hat SmartBell: einen klaren Hinweis „du sprichst mit einer KI", Inhaltsfilter, einen altersgerechten Systemprompt pro Mitglied, Zeitlimits und Gespräche, die der Familien-Admin einsehen kann.
+- **Gemini.** Wird für Kinder nicht genutzt: Die Bedingungen der Gemini API schließen Dienste aus, die sich an unter 18-Jährige richten oder wahrscheinlich von ihnen genutzt werden.
+- **Sprache.** Mikrofon, dann Spracherkennung, dann Claude, dann Sprachausgabe, dann Lautsprecher. Die Anbieter werden in Meilenstein 9 festgelegt.
+
+## 10. Datenschutz und Sicherheit
+
+- Öffentliche Orte (Projektseite, Galerie, dieses Repository) zeigen nur Spitznamen.
+- Kommt eine andere Familie dazu, legt ein Elternteil die Familie an und stimmt bei der Einrichtung zu.
+- So wenig Daten wie möglich, Löschung auf Anfrage, Speicherung in der EU, soweit Cloudflare das erlaubt.
+- Geheimnisse liegen in GitHub- und Cloudflare-Secrets, nie im Repository.
+- Zugangsdaten für externe Dienste werden verschlüsselt gespeichert.
+
+## 11. Hardware
+
+| Rolle | Board | Hinweis |
+|---|---|---|
+| Prototyp | Waveshare ESP32-S3-Touch-AMOLED-1.43C | 466 × 466 rundes AMOLED, ES8311 Audio, 2 Mikrofone, Akkuanschluss. Keine RTC und kein Bewegungssensor angegeben. Lautsprecher wird per MX1.25 angeschlossen. |
+| Ziel | Waveshare ESP32-S3-Touch-AMOLED-1.75C | Zusätzlich RTC, Bewegungssensor (umdrehen = Snooze), eingebauter Lautsprecher, 32 MB Flash. |
+| Später | Günstigere Boards | Nur Skins und Skript-Apps. |
+
+Alles, was vom Board abhängt, liegt in `firmware/boards/<board>/`. Ein neues Board heißt: einen Board-Ordner hinzufügen, nicht den Kern ändern.
+
+## 12. Aufbau des Repositorys
+
+```
+firmware/        Kern, Skript-Laufzeit, Plugin-Lader
+  boards/        ein Ordner pro unterstütztem Board
+simulator/       Browser-Version der Geräteoberfläche
+server/          Cloudflare Worker, Datenbankschema
+app/             PWA für iPhone und iPad
+website/         Projektseite und öffentliche Galerie
+sdk/             Skin-Schema, Skript-Schnittstelle, Plugin-Header
+plugins/         Plugins, von der CI gebaut und signiert
+creations/       Skins und Apps der Kinder, ein Ordner pro Spitzname
+docs/            Architektur, Fahrplan, Anleitungen
+```
+
+## 13. Offene Entscheidungen
+
+| Entscheidung | Wann |
+|---|---|
+| Skriptsprache (Lua vorgeschlagen) | Meilenstein 4 |
+| Spotify-Wiedergabe auf dem Gerät | Meilenstein 8 |
+| Anbieter für Spracherkennung und Sprachausgabe | Meilenstein 9 |
+| Freigabeprozess für öffentliche Inhalte, wenn andere Familien dazukommen | Vor der ersten anderen Familie |
+| Lizenz für dieses Repository | Bevor die Projektseite online geht |

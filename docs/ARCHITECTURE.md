@@ -1,0 +1,203 @@
+# SmartBell Architecture
+
+> German version: [ARCHITECTURE.de.md](ARCHITECTURE.de.md)
+
+## 1. What SmartBell is
+
+SmartBell is an alarm clock platform for kids. Every kid owns a clock with a round touch display, controls it from their own iPhone or iPad, and builds their own ideas for it together with Claude, without having to program.
+
+It starts as a family project. It is designed from day one so that friends and other families can join later, for example when a SmartBell is given as a birthday present.
+
+## 2. Principles
+
+1. **The alarm always rings.** Nothing a user, skin, script app or plugin does can stop the core alarm. Alarms are stored on the device and work without Wi-Fi or server.
+2. **One protected core, three ways to extend it.** Skins, script apps and plugins sit on top of the core and never modify it (section 6).
+3. **Software first, hardware second.** Everything except the device firmware can be built and tested in a browser simulator before any board exists.
+4. **Multi-family from day one.** Users always belong to a family. A family has its own admin.
+5. **Capability-driven.** Every device reports what it can do. The server only offers skins, apps and plugins that fit the device.
+6. **Kids' privacy by default.** Public content shows a nickname only. No real names, no personal data in public places, including this repository.
+7. **Bilingual.** Everything user-facing exists in German and English. Docs are English with a German `.de.md` next to them.
+
+## 3. System overview
+
+```mermaid
+flowchart LR
+  subgraph Device["SmartBell device (ESP32-S3)"]
+    Core["Core: time, alarm, sound, OTA, server link"]
+    Script["Script runtime (sandbox)"]
+    PluginHost["Plugin host (ELF loader)"]
+    Board["Board layer: display, touch, audio, power"]
+  end
+
+  subgraph Cloud["Server (Cloudflare)"]
+    API["API (Workers)"]
+    Live["Device connections (Durable Objects)"]
+    DB[("D1 database")]
+    Files[("R2: skins, apps, plugins, firmware")]
+  end
+
+  App["SmartBell app (PWA on iPhone/iPad)"]
+  Web["Project website + public gallery"]
+  Sim["Browser simulator"]
+  Ext["External services: Spotify, Anthropic API"]
+
+  Core <-->|WebSocket| Live
+  Sim <-->|WebSocket| Live
+  App <--> API
+  Web --> API
+  API --> DB
+  API --> Files
+  Live --> DB
+  API <--> Ext
+```
+
+| Part | Technology | Notes |
+|---|---|---|
+| Firmware | ESP-IDF, LVGL 9 | ESP-IDF is needed for the runtime plugin loader. |
+| Simulator | Same LVGL UI compiled to WebAssembly | One UI codebase for device and browser. |
+| Server | Cloudflare Workers, Durable Objects, D1, R2 | Same platform as DoorSign. Deployed from GitHub, never from a laptop. |
+| App | PWA (installable web app) | Same approach as DoorSign. Works on iPhone and iPad. |
+| Website | Static site on Cloudflare Pages | Describes the project, shows the public gallery. |
+
+## 4. Domain model
+
+```mermaid
+erDiagram
+  FAMILY ||--o{ MEMBER : has
+  MEMBER ||--o{ PASSKEY : "logs in with"
+  MEMBER ||--o{ DEVICE : owns
+  DEVICE ||--o{ ALARM : stores
+  DEVICE ||--o{ INSTALLATION : has
+  MEMBER ||--o{ ASSET : creates
+  ASSET ||--o{ ASSET_VERSION : versions
+  INSTALLATION }o--|| ASSET_VERSION : installs
+  MEMBER ||--o{ LINKED_ACCOUNT : links
+  MEMBER ||--o| AI_PROFILE : "set by family admin"
+```
+
+- **Family**: the tenant. Everything private belongs to a family.
+- **Member**: a person in a family, role `admin` (a parent) or `member` (a kid). Has a public nickname.
+- **Maintainer**: platform role above families. Approves public content and signs plugins.
+- **Device**: one SmartBell, owned by exactly one member. Stores its capability profile (section 7).
+- **Alarm**: weekday schedule, sound, snooze rules. Mirrored to the device, which is the source of truth for ringing.
+- **Asset**: a skin, script app or plugin, with versions. Visibility is `private`, `family` or `public`. `public` requires maintainer approval.
+- **Installation**: which asset version runs on which device.
+- **Linked account**: a member's connection to an external service, for example Spotify. Tokens are stored encrypted on the server, never on the device.
+- **AI profile**: per member, set by the family admin: allowed or not, time limits, allowed topics.
+
+A member only sees their own devices, alarms, installations and private assets. A family admin sees everything inside their family. Nobody sees inside another family.
+
+## 5. Identity and access
+
+- **Login with passkeys (Face ID / Touch ID).** No passwords.
+- **Invitations.** A family admin invites a member with a link or QR code that expires. The member opens it on their own iPhone or iPad and creates a passkey. A lost device means a new invitation.
+- **Device pairing.** A new SmartBell shows a short code on its display. The owner enters it in the app. The server then issues a device token, which the device stores.
+- **Sessions** use HTTP-only cookies. Every API call is checked against family and member.
+
+## 6. Extending SmartBell
+
+| | Skin | Script app | Plugin |
+|---|---|---|---|
+| What it is | A description of how the clock looks | A small program for the clock | A new feature in native code |
+| Format | JSON manifest + images/fonts | Script + manifest | Signed ELF shared object |
+| Runs | Rendered by the core | In a sandbox on the device and in the simulator | Loaded at runtime from PSRAM |
+| Who can create | Everyone | Everyone, with Claude | Built from this repo by CI |
+| Install needs | Owner | Owner | Family admin approval |
+| Public needs | Maintainer approval | Maintainer approval | Maintainer signature |
+| Can it break the alarm? | No | No | Guarded, see below |
+
+### Skins
+Declarative only, no code. Layouts use relative units and can define variants for round and rectangular displays, so one skin can fit several devices. The server validates every skin against a schema.
+
+### Script apps
+A script plus a manifest that lists the permissions it needs (display, touch, sound, timers, storage, network). Scripts only see the core API. They cannot open network connections themselves: requests go through the server, which only allows approved addresses. Every script has CPU and memory limits. The proposed language is Lua (small, easy to sandbox, well known to Claude). This is decided in milestone 4.
+
+### Plugins
+Plugins add features that scripts cannot, for example audio streaming or voice. They are loaded at runtime with Espressif's `elf_loader` component, which supports running ELF code from PSRAM on the ESP32-S3. The core firmware stays unchanged.
+
+Plugins are not sandboxed, so they are guarded:
+- **Signed.** CI builds each plugin from `plugins/` for each chip architecture and signs it with the maintainer key. The device only loads plugins with a valid signature.
+- **Approved.** A family admin has to approve each plugin before it is installed on a device.
+- **Safe mode.** If the device crashes shortly after loading plugins, the next boot starts without plugins and reports the problem. The alarm keeps working.
+- **Versioned API.** The core offers a versioned C interface. A plugin declares which version it needs.
+
+### Core firmware updates
+Rare and maintainer-only. Over the air with two partitions: if a new image fails its self-test, the device rolls back automatically.
+
+## 7. Device capabilities
+
+Each device reports a capability profile when it pairs:
+
+```json
+{
+  "board": "waveshare-esp32-s3-touch-amoled-1.43c",
+  "arch": "xtensa",
+  "display": { "shape": "round", "width": 466, "height": 466 },
+  "touch": true,
+  "audioOut": true,
+  "mic": true,
+  "imu": false,
+  "rtc": false,
+  "battery": true,
+  "psramMB": 8
+}
+```
+
+The server uses it to offer only compatible assets. Cheaper boards without PSRAM will probably support skins and script apps, but not plugins.
+
+## 8. Kids building with Claude
+
+- Claude accounts require users to be 18 or older. Kids work with Claude through a parent's account, with the parent present.
+- `CLAUDE.md` contains the rules for these sessions: simple language, only touch the kid's own folder under `creations/`, never touch the core, never ask for personal data.
+- Every change goes into its own branch. CI builds and checks it. The family admin approves it before it reaches a device.
+- Folders in `creations/` use the kid's nickname, never a real name.
+
+## 9. External services and AI
+
+- **Spotify.** Each member links their own Spotify account (OAuth). Spotify's development mode currently requires a Premium account for the app owner and allows up to five authorised users per app. That fits one family. More families need their own app ID or Spotify's approval. Playing audio directly on the device is evaluated in milestone 8.
+- **Claude (Anthropic API).** Members never log into Claude. The server calls the API with the maintainer's key. Anthropic allows products for minors only with additional safeguards, so SmartBell has: a clear "you are talking to an AI" notice, content moderation, an age-appropriate system prompt per member, time limits, and conversations visible to the family admin.
+- **Gemini.** Not used for kids: the Gemini API terms exclude services aimed at or likely used by people under 18.
+- **Voice.** Microphone, then speech-to-text, then Claude, then text-to-speech, then speaker. Providers are decided in milestone 9.
+
+## 10. Privacy and security
+
+- Public places (website, gallery, this repository) show nicknames only.
+- When another family joins, a parent creates the family and gives consent during onboarding.
+- Data minimisation, deletion on request, data stored in the EU where Cloudflare allows it.
+- Secrets live in GitHub and Cloudflare secrets, never in the repository.
+- Tokens for external services are encrypted at rest.
+
+## 11. Hardware
+
+| Role | Board | Notes |
+|---|---|---|
+| Prototype | Waveshare ESP32-S3-Touch-AMOLED-1.43C | 466 × 466 round AMOLED, ES8311 audio, 2 mics, battery header. No RTC or IMU listed. Speaker connects via MX1.25. |
+| Target | Waveshare ESP32-S3-Touch-AMOLED-1.75C | Adds RTC, IMU (flip to snooze), built-in speaker, 32 MB flash. |
+| Later | Cheaper boards | Skins and script apps only. |
+
+All board-specific code lives in `firmware/boards/<board>/`. Switching boards means adding a board folder, not changing the core.
+
+## 12. Repository layout
+
+```
+firmware/        core, script runtime, plugin host
+  boards/        one folder per supported board
+simulator/       browser build of the device UI
+server/          Cloudflare Worker, database schema
+app/             PWA for iPhone and iPad
+website/         project website and public gallery
+sdk/             skin schema, script API, plugin headers
+plugins/         plugins built and signed by CI
+creations/       kids' skins and apps, one folder per nickname
+docs/            architecture, roadmap, guides
+```
+
+## 13. Open decisions
+
+| Decision | When |
+|---|---|
+| Script language (Lua proposed) | Milestone 4 |
+| Spotify playback on the device | Milestone 8 |
+| Speech-to-text and text-to-speech providers | Milestone 9 |
+| Moderation process for public content once other families join | Before the first other family |
+| Licence for this repository | Before the website goes live |

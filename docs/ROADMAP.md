@@ -1,0 +1,55 @@
+# SmartBell Roadmap
+
+> German version: [ROADMAP.de.md](ROADMAP.de.md)
+
+Milestones 1 to 5 need no hardware. Each milestone has a clear "done when".
+
+## Without hardware
+
+### M1 Foundation
+Repository structure, CI, server on Cloudflare with database, families, members and invitations, login with passkeys, admin view, app shell in German and English. Deployed from GitHub.
+
+**Done when:** the family admin creates the family, invites three members, each logs in with Face ID on their own iPhone or iPad and sees only their own profile.
+
+### M2 Simulator and alarm core
+The device UI (round, 466 × 466) running in the browser. The simulator pairs like a real device, with a code. Alarms per weekday, set in the app.
+
+**Done when:** a member sets an alarm in the app and their simulator rings at that time.
+
+### M3 Skins
+Skin format for round and rectangular displays, private and public skins, sharing, preview in the app.
+
+**Done when:** a member creates a skin, uses it on their simulator and, after maintainer approval, another member can install it.
+
+### M4 Script apps
+Script runtime in a sandbox, core API, permissions, rules for Claude in kid sessions, approval by the family admin. Decide the script language.
+
+**Done when:** a kid builds a small app together with Claude, without writing code themselves, and it runs on their simulator after approval.
+
+### M5 Website and gallery
+Project website describing SmartBell, with a gallery of public skins and apps (nicknames only).
+
+**Done when:** the website is live and shows the public skins and apps from the server.
+
+## With hardware
+
+### M6 Firmware on the prototype board
+Core firmware on the Waveshare 1.43C: board layer, pairing, alarm without Wi-Fi, night mode, battery, updates over Wi-Fi with automatic rollback.
+
+**Done when:** the board rings reliably for a week, also after a Wi-Fi outage, and receives an update from GitHub.
+
+### M7 Plugins
+Plugin host with `elf_loader`, signing in CI, admin approval, safe mode.
+
+**Done when:** a signed plugin is installed after approval, and a deliberately broken plugin does not stop the alarm.
+
+### M8 Spotify
+Linking Spotify accounts per member, wake up to a playlist. Evaluate playback on the device.
+
+### M9 Talking to AI
+Voice pipeline with Claude, AI profile per member, safeguards for minors.
+
+## Later
+- Other families and friends join, birthday SmartBells
+- Target board Waveshare 1.75C (RTC, IMU, built-in speaker)
+- Cheaper hardware with skins and script apps only
