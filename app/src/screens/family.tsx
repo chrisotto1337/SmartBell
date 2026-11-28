@@ -1,0 +1,146 @@
+import { useEffect, useState } from "preact/hooks";
+import { api, type FamilyMember, type Invite, type Me } from "../api";
+import { formatDate, t } from "../i18n";
+import { Avatar, Field, Notice, Screen, useAction } from "../ui";
+import { InviteSheet } from "./invite-sheet";
+
+export function FamilyScreen({ me }: { me: Me }) {
+  const [familyName, setFamilyName] = useState(me.family?.name ?? "");
+  const [members, setMembers] = useState<FamilyMember[]>([]);
+  const [sheet, setSheet] = useState<{ nickname: string; invite: Invite } | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  const [nickname, setNickname] = useState("");
+  const [makeAdmin, setMakeAdmin] = useState(false);
+  const add = useAction();
+  const manage = useAction();
+
+  const load = () =>
+    api.family().then((r) => {
+      setFamilyName(r.family.name);
+      setMembers(r.members);
+    });
+  useEffect(() => void load(), []);
+
+  function status(m: FamilyMember): string {
+    if (m.pendingInvitation && m.passkeyCount === 0) return t("family.pending", { date: formatDate(m.pendingInvitation.expiresAt) });
+    if (m.passkeyCount === 0) return t("family.noDevice");
+    return m.passkeyCount === 1 ? t("family.device") : t("family.devices", { count: m.passkeyCount });
+  }
+
+  const self = me.member;
+  const canModify = (m: FamilyMember) => m.id !== self.id && !m.isMaintainer && (m.role === "member" || self.isMaintainer);
+  const canInvite = (m: FamilyMember) => m.id === self.id || canModify(m) || (!m.isMaintainer && m.passkeyCount === 0);
+
+  return (
+    <Screen>
+      <a href="#/" class="back">{t("family.back")}</a>
+      <h1>{t("family.title", { family: familyName })}</h1>
+
+      <section>
+        <h2>{t("family.members")}</h2>
+        <ul class="rows">
+          {members.map((m) => (
+            <li key={m.id} class="member">
+              <button
+                class="member-head"
+                aria-expanded={open === m.id}
+                onClick={() => setOpen(open === m.id ? null : m.id)}
+              >
+                <Avatar nickname={m.nickname} />
+                <span class="member-name">
+                  <strong>{m.nickname}</strong>
+                  {m.id === self.id && <span class="tag">{t("family.you")}</span>}
+                  {m.role === "admin" && <span class="tag">{t("family.roleAdmin")}</span>}
+                  <span class="quiet">{status(m)}</span>
+                </span>
+              </button>
+              {open === m.id && (
+                <div class="member-actions">
+                  {canInvite(m) && (
+                    <button
+                      class="secondary"
+                      onClick={() =>
+                        manage.run(async () => {
+                          const { invite } = await api.newInvite(m.id);
+                          setSheet({ nickname: m.nickname, invite });
+                          await load();
+                        })
+                      }
+                    >
+                      {t("family.invite")}
+                    </button>
+                  )}
+                  {m.pendingInvitation && canInvite(m) && (
+                    <button class="text" onClick={() => manage.run(async () => { await api.cancelInvite(m.id); await load(); })}>
+                      {t("family.cancelInvite")}
+                    </button>
+                  )}
+                  {canModify(m) && (
+                    <>
+                      <button
+                        class="text"
+                        onClick={() => manage.run(async () => { await api.setRole(m.id, m.role === "admin" ? "member" : "admin"); await load(); })}
+                      >
+                        {m.role === "admin" ? t("family.toMember") : t("family.toAdmin")}
+                      </button>
+                      {m.passkeyCount > 0 && (
+                        <button
+                          class="text danger"
+                          onClick={() =>
+                            confirm(t("family.signOutConfirm", { nickname: m.nickname })) &&
+                            manage.run(async () => { await api.signOutEverywhere(m.id); await load(); })
+                          }
+                        >
+                          {t("family.signOut")}
+                        </button>
+                      )}
+                      <button
+                        class="text danger"
+                        onClick={() =>
+                          confirm(t("family.removeConfirm", { nickname: m.nickname })) &&
+                          manage.run(async () => { await api.removeMember(m.id); setOpen(null); await load(); })
+                        }
+                      >
+                        {t("family.remove")}
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+        <Notice error={manage.error} />
+      </section>
+
+      <section>
+        <h2>{t("family.add")}</h2>
+        <form
+          class="form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            add.run(async () => {
+              const { member, invite } = await api.addMember(nickname.trim(), makeAdmin ? "admin" : "member");
+              setSheet({ nickname: member.nickname, invite });
+              setNickname("");
+              setMakeAdmin(false);
+              await load();
+            });
+          }}
+        >
+          <Field label={t("family.nickname")} hint={t("family.nicknameHint")}>
+            {(p) => <input {...p} required minLength={2} maxLength={24} value={nickname} onInput={(e) => setNickname(e.currentTarget.value)} />}
+          </Field>
+          <label class="check">
+            <input type="checkbox" checked={makeAdmin} onChange={(e) => setMakeAdmin(e.currentTarget.checked)} />
+            <span>{t("family.makeAdmin")}</span>
+          </label>
+          <button class="primary" disabled={add.busy}>{t("family.addButton")}</button>
+          <Notice error={add.error} />
+        </form>
+      </section>
+
+      {sheet && <InviteSheet nickname={sheet.nickname} invite={sheet.invite} onClose={() => setSheet(null)} />}
+    </Screen>
+  );
+}

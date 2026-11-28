@@ -8,12 +8,13 @@ Every SmartBell has a round touch display and belongs to one kid. They set it up
 
 ## Status
 
-Concept phase. No hardware yet, so the first milestones build the server, the app and a browser simulator.
+Milestone 1 is built: server, families, invitations, login with Face ID and the app in German and English. No hardware yet, so the simulator comes next.
 
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [Roadmap](docs/ROADMAP.md)
+- [Setup: GitHub and Cloudflare](docs/SETUP.md)
 
 ## Hardware
 

@@ -1,0 +1,12 @@
+import { applyD1Migrations, env } from "cloudflare:test";
+import { beforeEach } from "vitest";
+
+await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
+
+beforeEach(async () => {
+  await env.DB.batch(
+    ["auth_challenges", "sessions", "invitations", "passkeys", "members", "families"].map((t) =>
+      env.DB.prepare(`DELETE FROM ${t}`),
+    ),
+  );
+});
