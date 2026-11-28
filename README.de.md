@@ -8,12 +8,13 @@ Jeder SmartBell hat ein rundes Touch-Display und gehört einem Kind. Es richtet 
 
 ## Stand
 
-Konzeptphase. Noch keine Hardware, deshalb bauen die ersten Meilensteine den Server, die App und einen Simulator im Browser.
+Meilenstein 1 ist gebaut: Server, Familien, Einladungen, Anmeldung mit Face ID und die App auf Deutsch und Englisch. Noch keine Hardware, deshalb kommt als Nächstes der Simulator.
 
 ## Dokumentation
 
 - [Architektur](docs/ARCHITECTURE.de.md)
 - [Fahrplan](docs/ROADMAP.de.md)
+- [Einrichtung: GitHub und Cloudflare](docs/SETUP.de.md)
 
 ## Hardware
 
