@@ -6,6 +6,7 @@ import { auth } from "./routes/auth";
 import { devices } from "./routes/devices";
 import { family } from "./routes/family";
 import { me } from "./routes/me";
+import { publicApi } from "./routes/public";
 import { appReview, apps } from "./routes/apps";
 import { skinReview, skins } from "./routes/skins";
 import { sameOriginWrites } from "./session";
@@ -33,7 +34,7 @@ api.get("/device/ws", async (c) => {
 api.use("*", sameOriginWrites);
 api.use("*", async (c, next) => {
   await next();
-  if (c.res.status !== 101) c.header("Cache-Control", "no-store");
+  if (c.res.status !== 101 && !c.res.headers.has("Cache-Control")) c.header("Cache-Control", "no-store");
 });
 api.get("/health", (c) => c.json({ ok: true }));
 api.route("/", auth);
@@ -44,6 +45,7 @@ api.route("/devices", devices);
 api.route("/skins", skins);
 api.route("/admin/skins", skinReview);
 api.route("/apps", apps);
+api.route("/public", publicApi);
 api.route("/admin/apps", appReview);
 api.notFound((c) => c.json({ error: "not_found" }, 404));
 api.onError((error, c) => {
