@@ -21,7 +21,7 @@ Skin-Format für runde und eckige Displays, private und öffentliche Skins, Teil
 
 **Fertig, wenn:** ein Mitglied einen Skin erstellt, ihn auf seinem Simulator nutzt und ein anderes Mitglied ihn nach Freigabe durch den Maintainer installieren kann.
 
-### M4 Skript-Apps
+### M4 Skript-Apps (gebaut)
 Abgeschottete Skript-Laufzeit, Schnittstelle zum Kern, Rechte, Regeln für Claude in Sitzungen mit Kindern, Freigabe durch den Familien-Admin. Entscheidung über die Skriptsprache.
 
 **Fertig, wenn:** ein Kind gemeinsam mit Claude eine kleine App baut, ohne selbst Code zu schreiben, und sie nach Freigabe auf seinem Simulator läuft.

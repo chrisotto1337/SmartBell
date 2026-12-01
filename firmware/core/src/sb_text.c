@@ -15,6 +15,10 @@ static const char *const TEXT[2][SB_TXT_COUNT] = {
             [SB_TXT_STOP] = "Aus",
             [SB_TXT_WAKE_UP] = "Aufwachen!",
             [SB_TXT_OFFLINE] = "Offline",
+            [SB_TXT_APPS] = "Apps",
+            [SB_TXT_CLOCK] = "Uhr",
+            [SB_TXT_APP_ERROR] = "Die App hat einen Fehler:",
+            [SB_TXT_APP_MISSING] = "Die App ist noch nicht da. Ist der Wecker verbunden?",
         },
     [SB_LOCALE_EN] =
         {
@@ -30,6 +34,10 @@ static const char *const TEXT[2][SB_TXT_COUNT] = {
             [SB_TXT_STOP] = "Stop",
             [SB_TXT_WAKE_UP] = "Wake up!",
             [SB_TXT_OFFLINE] = "Offline",
+            [SB_TXT_APPS] = "Apps",
+            [SB_TXT_CLOCK] = "Clock",
+            [SB_TXT_APP_ERROR] = "The app has a problem:",
+            [SB_TXT_APP_MISSING] = "The app has not arrived yet. Is the clock connected?",
         },
 };
 

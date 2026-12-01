@@ -1,5 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import { api, type Invite, type PendingSkin } from "../api";
+import { api, type Invite, type PendingApp, type PendingSkin } from "../api";
 import { SkinThumb } from "../skin-preview";
 import { formatDate, t } from "../i18n";
 import { Field, Notice, Screen, useAction } from "../ui";
@@ -15,9 +15,11 @@ export function PlatformScreen() {
   const { busy, error, run } = useAction();
 
   const [pending, setPending] = useState<PendingSkin[]>([]);
+  const [pendingApps, setPendingApps] = useState<PendingApp[]>([]);
   const review = useAction();
   const load = () => {
     api.pendingSkins().then((r) => setPending(r.skins)).catch(() => {});
+    api.pendingPublicApps().then((r) => setPendingApps(r.apps)).catch(() => {});
     return api.families().then((r) => setFamilies(r.families));
   };
   useEffect(() => void load(), []);
@@ -64,6 +66,32 @@ export function PlatformScreen() {
           ))}
         </ul>
         <Notice error={review.error} />
+      </section>
+
+      <section>
+        <h2>{t("review.appsTitle")}</h2>
+        {pendingApps.length === 0 && <p class="quiet">{t("review.empty")}</p>}
+        <ul class="rows">
+          {pendingApps.map((a) => (
+            <li key={a.id} class="review-app">
+              <strong>{a.name}</strong>
+              <div class="quiet">{t("review.from", { author: a.author, family: a.family })}</div>
+              {a.description && <p>{a.description}</p>}
+              <details>
+                <summary>{t("family.showCode")}</summary>
+                <pre class="code-area">{a.code}</pre>
+              </details>
+              <div class="review-actions">
+                <button class="secondary" onClick={() => review.run(async () => { await api.reviewApp(a.id, "approve"); await load(); })}>
+                  {t("review.approve")}
+                </button>
+                <button class="text danger" onClick={() => review.run(async () => { await api.reviewApp(a.id, "reject"); await load(); })}>
+                  {t("review.reject")}
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
       </section>
 
       <section>

@@ -85,6 +85,8 @@ interface Exports {
   sim_pointer(x: number, y: number, pressed: number): void;
   sim_net_state(connected: number): void;
   sim_dismiss(): void;
+  sim_preview_app(ptr: number): void;
+  sim_close_app(): void;
   sim_net_message(ptr: number): void;
   sim_device_id(): number;
   sim_alloc(size: number): number;
@@ -163,6 +165,31 @@ const env = {
   },
 };
 
+/* Lua's standard library links a few WASI calls. Apps cannot reach files,
+ * so these only answer "not available"; the clock helps seed random numbers. */
+const ENOSYS = 52;
+const EBADF = 8;
+const wasi: Record<string, (...args: number[]) => number> = new Proxy(
+  {
+    clock_time_get: (_id: number, _precision: number, out: number) => {
+      new DataView(wasm.memory.buffer).setBigUint64(out, BigInt(Date.now()) * 1_000_000n, true);
+      return 0;
+    },
+    fd_prestat_get: () => EBADF,
+    fd_write: (_fd: number, iovs: number, count: number, written: number) => {
+      const view = new DataView(wasm.memory.buffer);
+      let total = 0;
+      for (let i = 0; i < count; i++) total += view.getUint32(iovs + i * 8 + 4, true);
+      view.setUint32(written, total, true);
+      return 0;
+    },
+    proc_exit: () => {
+      throw new Error("exit");
+    },
+  } as Record<string, (...args: number[]) => number>,
+  { get: (target, name: string) => target[name] ?? (() => ENOSYS) },
+);
+
 /* ---- Network: one WebSocket, reconnects with backoff. */
 
 function connect(deviceId: string) {
@@ -227,7 +254,10 @@ $("factory-reset").addEventListener("click", () => {
 });
 
 async function boot() {
-  const { instance } = await WebAssembly.instantiateStreaming(fetch("/sim/smartbell.wasm"), { env });
+  const { instance } = await WebAssembly.instantiateStreaming(fetch("/sim/smartbell.wasm"), {
+    env,
+    wasi_snapshot_preview1: wasi,
+  });
   wasm = instance.exports as unknown as Exports;
   wasm._initialize();
   wasm.sim_init();
@@ -263,11 +293,13 @@ function startPreview() {
   document.body.dataset.preview = "true";
   addEventListener("message", (event) => {
     if (event.origin !== location.origin || event.data?.type !== "smartbell-preview") return;
-    const { skin, owner, locale, ring } = event.data;
+    const { skin, owner, locale, ring, app } = event.data;
     if (typeof owner === "string") previewOwner = owner;
     if (locale === "de" || locale === "en") previewLocale = locale;
     if (!ring) wasm.sim_dismiss();
     withString(previewConfig(skin, Boolean(ring)), (ptr) => wasm.sim_net_message(ptr));
+    if (typeof app === "string") withString(app, (ptr) => wasm.sim_preview_app(ptr));
+    else wasm.sim_close_app();
   });
   parent.postMessage({ type: "smartbell-preview-ready" }, location.origin);
 }
