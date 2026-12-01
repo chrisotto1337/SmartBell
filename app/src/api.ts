@@ -1,4 +1,5 @@
 import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
+import type { ColorKey, Theme } from "../../sdk/skin.js";
 
 export type Role = "admin" | "member";
 export type Locale = "de" | "en";
@@ -46,6 +47,32 @@ export interface Device {
   pairedAt: number;
   lastSeenAt: number | null;
   online: boolean;
+  skin: { id: string; name: string } | null;
+}
+
+export type Visibility = "private" | "family" | "public";
+export type Review = "none" | "pending" | "approved" | "rejected";
+
+export interface Skin {
+  id: string;
+  name: string;
+  theme: Theme;
+  author: string;
+  mine: boolean;
+  canEdit: boolean;
+  visibility?: Visibility;
+  review?: Review;
+  problems: { fg: ColorKey; bg: ColorKey; ratio: number }[];
+  updatedAt: number;
+}
+
+export interface PendingSkin {
+  id: string;
+  name: string;
+  theme: Theme;
+  author: string;
+  family: string;
+  problems: Skin["problems"];
 }
 
 export interface Alarm {
@@ -148,6 +175,17 @@ export const api = {
     call<{ device: Device }>("POST", "/devices/pair", { code, name, ...(memberId ? { memberId } : {}) }),
   device: (id: string) => call<{ device: Device; alarms: Alarm[] }>("GET", `/devices/${id}`),
   renameDevice: (id: string, name: string) => call("PATCH", `/devices/${id}`, { name }),
+  setDeviceSkin: (id: string, skinId: string | null) => call("PATCH", `/devices/${id}`, { skinId }),
+
+  skins: () => call<{ mine: Skin[]; family: Skin[]; gallery: Skin[] }>("GET", "/skins"),
+  skin: (id: string) => call<{ skin: Skin }>("GET", `/skins/${id}`),
+  createSkin: (name: string, theme: Theme, visibility: Visibility) =>
+    call<{ skin: Skin }>("POST", "/skins", { name, theme, visibility }),
+  updateSkin: (id: string, changes: { name?: string; theme?: Theme; visibility?: Visibility }) =>
+    call<{ skin: Skin }>("PATCH", `/skins/${id}`, changes),
+  deleteSkin: (id: string) => call("DELETE", `/skins/${id}`),
+  pendingSkins: () => call<{ skins: PendingSkin[] }>("GET", "/admin/skins"),
+  reviewSkin: (id: string, decision: "approve" | "reject") => call("POST", `/admin/skins/${id}`, { decision }),
   unpair: (id: string) => call("DELETE", `/devices/${id}`),
   addAlarm: (deviceId: string, alarm: AlarmInput) =>
     call<{ alarm: Alarm }>("POST", `/devices/${deviceId}/alarms`, alarm),

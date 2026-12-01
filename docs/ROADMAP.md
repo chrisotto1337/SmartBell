@@ -16,7 +16,7 @@ The device UI (round, 466 × 466) running in the browser. The simulator pairs li
 
 **Done when:** a member sets an alarm in the app and their simulator rings at that time.
 
-### M3 Skins
+### M3 Skins (built)
 Skin format for round and rectangular displays, private and public skins, sharing, preview in the app.
 
 **Done when:** a member creates a skin, uses it on their simulator and, after maintainer approval, another member can install it.

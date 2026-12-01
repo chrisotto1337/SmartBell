@@ -8,13 +8,14 @@ Jeder SmartBell hat ein rundes Touch-Display und gehört einem Kind. Es richtet 
 
 ## Stand
 
-Meilensteine 1 und 2 sind gebaut: Familien, Anmeldung mit Face ID, Wecker per Code verbinden und Weckzeiten aus der App. Der Firmware-Kern läuft schon, bis die Hardware da ist im Browser-Simulator unter `/sim/`. Als Nächstes kommen Skins.
+Meilensteine 1 bis 3 sind gebaut: Familien, Anmeldung mit Face ID, Wecker per Code verbinden, Weckzeiten aus der App und Skins, die Kinder gestalten und teilen. Der Firmware-Kern läuft schon, bis die Hardware da ist im Browser-Simulator unter `/sim/`. Als Nächstes kommen Skript-Apps.
 
 ## Dokumentation
 
 - [Architektur](docs/ARCHITECTURE.de.md)
 - [Fahrplan](docs/ROADMAP.de.md)
 - [Einrichtung: GitHub und Cloudflare](docs/SETUP.de.md)
+- [Skins](docs/SKINS.de.md)
 
 ## Hardware
 

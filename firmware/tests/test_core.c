@@ -187,6 +187,32 @@ TEST(config_roundtrip) {
     CHECK(!sb_config_parse("not json", &again));
 }
 
+TEST(skin_is_parsed_with_safe_fallbacks) {
+    const char *json = "{\"owner\":\"Blitz\",\"alarms\":[],\"skin\":{\"colors\":{\"background\":\"#FFE4EF\","
+                       "\"time\":\"red\",\"ring\":\"#12ab9\"},\"pattern\":\"stars\",\"timeStyle\":\"bold\","
+                       "\"show\":{\"seconds\":false,\"date\":\"no\"}}}";
+    sb_config_t c;
+    CHECK(sb_config_parse(json, &c));
+    sb_theme_t def;
+    sb_theme_default(&def);
+    CHECK(c.theme.colors[SB_COLOR_BACKGROUND] == 0xffe4ef);
+    CHECK(c.theme.colors[SB_COLOR_TIME] == def.colors[SB_COLOR_TIME]); /* "red" is not a color here */
+    CHECK(c.theme.colors[SB_COLOR_RING] == def.colors[SB_COLOR_RING]); /* too short */
+    CHECK(c.theme.pattern == SB_PATTERN_STARS);
+    CHECK(c.theme.time_style == SB_TIME_BOLD);
+    CHECK(!c.theme.show_seconds);
+    CHECK(c.theme.show_date); /* not a boolean, keeps the default */
+
+    char out[8192];
+    CHECK(sb_config_to_json(&c, out, sizeof(out)));
+    sb_config_t again;
+    CHECK(sb_config_parse(out, &again));
+    CHECK(memcmp(&c.theme, &again.theme, sizeof(c.theme)) == 0);
+
+    CHECK(sb_config_parse("{\"skin\":\"nonsense\",\"alarms\":[]}", &c));
+    CHECK(memcmp(&c.theme, &def, sizeof(def)) == 0);
+}
+
 /* ---- Core: the whole device without a screen */
 
 static void config_message(const char *alarms) {
@@ -262,6 +288,21 @@ TEST(core_rings_offline_after_reboot) {
     CHECK(sb_core_view()->mode == SB_MODE_CLOCK);
 }
 
+TEST(core_keeps_skin_offline_and_still_rings) {
+    fake_set_time(2026, 12, 7, MON, 6, 45, 0);
+    sb_core_init();
+    sb_core_net_message("{\"type\":\"config\",\"config\":{\"owner\":\"Blitz\",\"version\":1,"
+                        "\"alarms\":[{\"id\":\"a1\",\"time\":\"06:46\",\"days\":127}],"
+                        "\"skin\":{\"colors\":{\"background\":\"#062a3d\"},\"pattern\":\"rings\"}}}");
+    sb_core_init(); /* reboot without network */
+    sb_core_tick();
+    CHECK(sb_core_view()->theme.colors[SB_COLOR_BACKGROUND] == 0x062a3d);
+    CHECK(sb_core_view()->theme.pattern == SB_PATTERN_RINGS);
+    fake_advance_ms(60000);
+    sb_core_tick();
+    CHECK(FAKE.audio_on);
+}
+
 TEST(core_once_alarm_switches_off_and_stays_off) {
     fake_set_time(2026, 12, 7, MON, 7, 0, 0);
     sb_core_init();
@@ -318,9 +359,11 @@ int main(void) {
     RUN(ringer_never_rings_without_known_time);
     RUN(second_alarm_while_ringing_does_not_interrupt);
     RUN(config_roundtrip);
+    RUN(skin_is_parsed_with_safe_fallbacks);
     RUN(core_creates_identity_and_says_hello);
     RUN(core_pairing_then_config);
     RUN(core_rings_offline_after_reboot);
+    RUN(core_keeps_skin_offline_and_still_rings);
     RUN(core_once_alarm_switches_off_and_stays_off);
     RUN(core_unpair_forgets_alarms);
     RUN(core_ignores_garbage_messages);

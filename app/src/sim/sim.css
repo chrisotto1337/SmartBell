@@ -154,3 +154,26 @@ input:focus-visible {
     animation: none;
   }
 }
+
+/* Embedded in the app's skin editor: just the clock. */
+body[data-preview] {
+  background: transparent;
+  overflow: hidden;
+}
+
+body[data-preview] .sim {
+  min-height: 100dvh;
+  padding: 0;
+  gap: 0;
+}
+
+body[data-preview] .device {
+  width: min(100vw, 100dvh);
+  padding: 4%;
+  box-shadow: none;
+}
+
+body[data-preview] .status,
+body[data-preview] .tools {
+  display: none;
+}
