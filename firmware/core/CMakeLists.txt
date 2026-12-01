@@ -15,7 +15,7 @@ idf_component_register(
   REQUIRES lvgl)
 
 # Lua and cJSON are third-party code: warnings stay warnings.
-target_compile_options(${COMPONENT_LIB} PRIVATE -Wno-error -Wno-unused-function -Wno-missing-field-initializers)
+target_compile_options(${COMPONENT_LIB} PRIVATE -Wno-error -Wno-error=format-truncation -Wno-unused-function -Wno-missing-field-initializers)
 if(DEFINED SMARTBELL_VERSION)
   target_compile_definitions(${COMPONENT_LIB} PUBLIC SB_FIRMWARE_VERSION="${SMARTBELL_VERSION}")
 endif()

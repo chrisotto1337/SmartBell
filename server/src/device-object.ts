@@ -3,6 +3,7 @@ import { deviceApps } from "./apps";
 import { getMember } from "./db";
 import { deviceConfig, getDevice, newPairingCode, PAIRING_TTL } from "./devices";
 import type { Bindings } from "./env";
+import { firmwareFor } from "./firmware";
 import { now, safeEqual, sha256 } from "./util";
 
 /** What we remember about each socket, survives hibernation. */
@@ -132,7 +133,10 @@ export class DeviceConnection extends DurableObject<Bindings> {
     const { deviceId } = ws.deserializeAttachment() as Attachment;
     const device = await getDevice(this.env.DB, deviceId);
     if (!device) return;
-    ws.send(JSON.stringify({ type: "config", config: await deviceConfig(this.env.DB, device) }));
+    const config: Record<string, unknown> = await deviceConfig(this.env.DB, device);
+    const firmware = await firmwareFor(this.env.FIRMWARE_REPO, device.capabilities, device.firmware);
+    if (firmware) config.firmware = firmware;
+    ws.send(JSON.stringify({ type: "config", config }));
     // App code travels separately, one message per app, after the list in the config.
     const owner = await getMember(this.env.DB, device.member_id);
     if (!owner) return;

@@ -333,7 +333,7 @@ static const sb_app_env_t *app_env(void) {
 }
 
 static void app_failed(const char *err) {
-    snprintf(S.app_error, sizeof(S.app_error), "%s %s", sb_text(S.config.locale, SB_TXT_APP_ERROR), err);
+    snprintf(S.app_error, sizeof(S.app_error), "%.40s %.110s", sb_text(S.config.locale, SB_TXT_APP_ERROR), err);
 }
 
 /** A newer firmware is installed when nothing is ringing and no alarm is due soon. */
