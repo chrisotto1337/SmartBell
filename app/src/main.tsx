@@ -9,6 +9,7 @@ import { InviteScreen, LoginScreen, SetupScreen } from "./screens/auth";
 import { FamilyScreen } from "./screens/family";
 import { HomeScreen } from "./screens/home";
 import { SpotifyScreen } from "./screens/spotify";
+import { AiScreen } from "./screens/ai";
 import { DeviceScreen } from "./screens/device";
 import { PairScreen } from "./screens/pair";
 import { PlatformScreen } from "./screens/platform";
@@ -55,6 +56,7 @@ function App() {
   if (r.name === "device") return <DeviceScreen id={r.id} isAdmin={me.member.role === "admin"} meId={me.member.id} />;
   if (r.name === "apps") return <AppsScreen deviceId={r.deviceId} />;
   if (r.name === "app") return <AppEditor key={r.id ?? `new-${r.example}`} id={r.id} example={r.example} me={me} />;
+  if (r.name === "ai") return <AiScreen key={r.memberId} memberId={r.memberId} />;
   if (r.name === "spotify") return <SpotifyScreen result={r.result} />;
   if (r.name === "skins") return <SkinsScreen deviceId={r.deviceId} />;
   if (r.name === "skin") return <SkinEditor key={r.id ?? `new-${r.preset}`} id={r.id} presetId={r.preset} me={me} />;

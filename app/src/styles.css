@@ -202,6 +202,7 @@ button:disabled {
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
+textarea:focus-visible,
 dialog:focus-visible {
   outline: 3px solid var(--sky);
   outline-offset: 3px;
@@ -273,7 +274,8 @@ dialog:focus-visible {
   font-size: var(--step--1);
 }
 
-input:not([type="radio"], [type="checkbox"]) {
+input:not([type="radio"], [type="checkbox"]),
+textarea {
   font: inherit;
   color: var(--paper);
   background: var(--night-raised);
@@ -1082,4 +1084,55 @@ input[type="range"] {
   border: 1px solid var(--night-line);
   background: var(--night-raised);
   color: var(--paper);
+}
+
+/* Talking to Claude */
+.safeguards {
+  margin-top: 1rem;
+}
+
+.safeguards summary {
+  cursor: pointer;
+  color: var(--sky);
+}
+
+.safeguards ul {
+  padding-left: 1.2rem;
+  line-height: 1.5;
+}
+
+.ai-answer {
+  padding: 1rem;
+  border-radius: 1rem;
+  background: var(--night-raised);
+}
+
+.ai-log {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.ai-log li {
+  padding: 0.75rem 1rem;
+  border-radius: 1rem;
+  max-width: 85%;
+}
+
+.ai-log .from-kid {
+  align-self: flex-end;
+  background: var(--night-line);
+}
+
+.ai-log .from-ai {
+  align-self: flex-start;
+  background: var(--night-raised);
+}
+
+fieldset.form {
+  border: 0;
+  padding: 0;
+  margin: 0;
 }

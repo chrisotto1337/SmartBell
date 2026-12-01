@@ -180,7 +180,7 @@ The format of `config` is defined in `firmware/core/include/sb_config.h` and `se
 - **Spotify.** Each member links their own Spotify account (OAuth, tokens encrypted with AES-GCM). An alarm can start a playlist on a Spotify Connect device; the clock still rings with its own sound. Development mode needs Premium and allows five accounts per app, which fits one family. Playing on the clock itself is not possible without Spotify's partner SDK. See `docs/SPOTIFY.md`.
 - **Claude (Anthropic API).** Members never log into Claude. The server calls the API with the maintainer's key. Anthropic allows products for minors only with additional safeguards, so SmartBell has: a clear "you are talking to an AI" notice, content moderation, an age-appropriate system prompt per member, time limits, and conversations visible to the family admin.
 - **Gemini.** Not used for kids: the Gemini API terms exclude services aimed at or likely used by people under 18.
-- **Voice.** Microphone, then speech-to-text, then Claude, then text-to-speech, then speaker. Providers are decided in milestone 9.
+- **Voice.** Push-to-talk on the clock, then Whisper, a Llama Guard safety check, Claude, a second check, and optional text-to-speech, all through `POST /api/device/voice`. See `docs/AI.md`.
 
 ## 10. Privacy and security
 
