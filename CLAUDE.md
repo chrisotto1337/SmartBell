@@ -26,11 +26,12 @@ In a kid session:
 - **Never ask for personal information** (real name, address, school, photos, passwords).
 - **Keep it kind and age-appropriate.** If an idea is unsafe, mean to someone or not okay for kids, gently suggest something else and let the maintainer know.
 - **Show, don't tell.** After each change, show the result in the simulator.
+- **Skins:** write `creations/<nickname>/skins/<name>.json` as `{ "name": …, "theme": … }` (format: `docs/SKINS.md`), run `npm run validate-skin -- <file>`, then help the kid paste it into the app's skin editor under "Für Claude: Skin als Code". Talk about colors and patterns, not about JSON. If the editor says a skin is hard to read, suggest a lighter or darker color.
 - **Finish with a pull request** that the family admin approves. Write the PR description so a parent understands it in one minute.
 
 ## Project status
 
-Milestones 1 (Foundation) and 2 (simulator and alarm core) are built. Milestone 3 (skins) is next.
+Milestones 1 (Foundation), 2 (simulator and alarm core) and 3 (skins) are built. Milestone 4 (script apps) is next.
 
 ## Stack
 
@@ -38,6 +39,7 @@ Milestones 1 (Foundation) and 2 (simulator and alarm core) are built. Milestone 
 - `app/`: PWA with Preact, Vite and `@preact/signals`. Hash routes (`#/`, `#/invite/<token>`, `#/family`, `#/platform`, `#/setup`). All texts in `app/src/i18n.ts`, German and English.
 - `firmware/core/`: the protected core in plain C11 (alarms, ringer, config, protocol, LVGL 9.6 UI). Talks to hardware only through `sb_hal.h`. Device texts in `core/src/sb_text.c`, fonts generated from Lexend (`npm run fonts -w firmware`).
 - `firmware/sim/`: the browser "board". The core is compiled to WebAssembly with zig (`pip install ziglang`); the page is `app/sim/index.html` with `app/src/sim/main.ts` as HAL.
+- `sdk/skin.js`: the skin format (validation, defaults, presets, readability). Shared by server, app and `npm run validate-skin`. Change it together with `firmware/core/src/sb_config.c`.
 - Devices connect over a WebSocket to a Durable Object per device (`server/src/device-object.ts`). Protocol: `docs/ARCHITECTURE.md` section 7. Config JSON must match `sb_config.h` and `server/src/devices.ts`.
 - Database changes are new files in `server/migrations/`, never edits to old ones.
 

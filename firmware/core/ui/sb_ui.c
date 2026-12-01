@@ -6,6 +6,7 @@
 #include "sb_text.h"
 
 LV_FONT_DECLARE(sb_font_time)
+LV_FONT_DECLARE(sb_font_time_bold)
 LV_FONT_DECLARE(sb_font_code)
 LV_FONT_DECLARE(sb_font_title)
 LV_FONT_DECLARE(sb_font_text)
@@ -28,6 +29,8 @@ static struct {
     lv_obj_t *pair_title, *pair_code, *pair_hint;
     lv_obj_t *seconds, *sun, *owner, *time, *date, *next, *offline;
     lv_obj_t *ring_title, *ring_time, *snooze_btn, *snooze_label, *stop_btn, *stop_label;
+    lv_obj_t *pattern;
+    lv_color_t breathe_from, breathe_to;
     sb_view_t last;
     bool first;
 } U;
@@ -85,7 +88,7 @@ static lv_obj_t *pill(lv_obj_t *parent, uint32_t bg, uint32_t fg, lv_event_cb_t 
 
 /* The ringing screen breathes between two warm tones. */
 static void breathe(void *obj, int32_t v) {
-    lv_obj_set_style_bg_color(obj, lv_color_mix(lv_color_hex(C_DAWN_LIGHT), lv_color_hex(C_DAWN), (uint8_t)v), 0);
+    lv_obj_set_style_bg_color(obj, lv_color_mix(U.breathe_to, U.breathe_from, (uint8_t)v), 0);
 }
 
 void sb_ui_init(void) {
@@ -116,6 +119,10 @@ void sb_ui_init(void) {
 
     /* Clock */
     U.clock = layer(scr, C_NIGHT);
+    U.pattern = lv_obj_create(U.clock);
+    lv_obj_remove_style_all(U.pattern);
+    lv_obj_set_size(U.pattern, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_clickable(U.pattern, false);
     U.seconds = lv_arc_create(U.clock);
     lv_obj_set_size(U.seconds, 446, 446);
     lv_obj_center(U.seconds);
@@ -149,6 +156,8 @@ void sb_ui_init(void) {
 
     /* Ringing */
     U.ringing = layer(scr, C_DAWN);
+    U.breathe_from = lv_color_hex(C_DAWN);
+    U.breathe_to = lv_color_hex(C_DAWN_LIGHT);
     U.ring_title = text(U.ringing, &sb_font_title, C_INK, LV_ALIGN_CENTER, -140);
     wrap(U.ring_title, 320);
     U.ring_time = text(U.ringing, &sb_font_time, C_INK, LV_ALIGN_CENTER, -50);
@@ -193,6 +202,106 @@ static void place_sun(const char *hhmm) {
     lv_obj_align(U.sun, LV_ALIGN_CENTER, x, y);
 }
 
+/* ---- Skins */
+
+static lv_color_t col(const sb_theme_t *t, sb_color_id_t id) {
+    return lv_color_hex(t->colors[id]);
+}
+
+static lv_obj_t *dot(lv_obj_t *parent, int32_t x, int32_t y, int32_t size, lv_color_t color, lv_opa_t opa) {
+    lv_obj_t *d = lv_obj_create(parent);
+    lv_obj_remove_style_all(d);
+    lv_obj_set_size(d, size, size);
+    lv_obj_set_style_radius(d, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(d, color, 0);
+    lv_obj_set_style_bg_opa(d, opa, 0);
+    lv_obj_align(d, LV_ALIGN_CENTER, x, y);
+    return d;
+}
+
+/** Background patterns are drawn by the core, so skins need no pictures. */
+static void draw_pattern(const sb_theme_t *t) {
+    static lv_point_precise_t rays[16][2];
+    const lv_color_t c = col(t, SB_COLOR_PATTERN);
+    lv_obj_clean(U.pattern);
+    switch (t->pattern) {
+    case SB_PATTERN_STARS: {
+        uint32_t seed = 7;
+        for (int i = 0; i < 28; i++) {
+            seed = seed * 1103515245u + 12345u;
+            const int16_t angle = (int16_t)((seed >> 8) % 360);
+            seed = seed * 1103515245u + 12345u;
+            const int32_t r = 40 + (int32_t)((seed >> 8) % 170);
+            const int32_t x = (lv_trigo_sin(angle) * r) >> LV_TRIGO_SHIFT;
+            const int32_t y = (lv_trigo_cos(angle) * r) >> LV_TRIGO_SHIFT;
+            dot(U.pattern, x, y, 3 + (int32_t)(seed % 5), c, (lv_opa_t)(140 + (seed >> 4) % 115));
+        }
+        break;
+    }
+    case SB_PATTERN_DOTS:
+        for (int32_t y = -190; y <= 190; y += 38) {
+            for (int32_t x = -190; x <= 190; x += 38) {
+                if (x * x + y * y < 205 * 205) dot(U.pattern, x, y, 6, c, LV_OPA_COVER);
+            }
+        }
+        break;
+    case SB_PATTERN_RINGS:
+        for (int32_t r = 80; r <= 230; r += 50) {
+            lv_obj_t *ring = dot(U.pattern, 0, 0, r * 2, c, LV_OPA_TRANSP);
+            lv_obj_set_style_border_color(ring, c, 0);
+            lv_obj_set_style_border_width(ring, 3, 0);
+        }
+        break;
+    case SB_PATTERN_RAYS:
+        for (int i = 0; i < 16; i++) {
+            const int16_t angle = (int16_t)(i * 360 / 16);
+            rays[i][0].x = 233 + ((lv_trigo_sin(angle) * 150) >> LV_TRIGO_SHIFT);
+            rays[i][0].y = 233 - ((lv_trigo_cos(angle) * 150) >> LV_TRIGO_SHIFT);
+            rays[i][1].x = 233 + ((lv_trigo_sin(angle) * 222) >> LV_TRIGO_SHIFT);
+            rays[i][1].y = 233 - ((lv_trigo_cos(angle) * 222) >> LV_TRIGO_SHIFT);
+            lv_obj_t *line = lv_line_create(U.pattern);
+            lv_line_set_points(line, rays[i], 2);
+            lv_obj_set_style_line_color(line, c, 0);
+            lv_obj_set_style_line_width(line, 6, 0);
+            lv_obj_set_style_line_rounded(line, true, 0);
+        }
+        break;
+    case SB_PATTERN_NONE:
+        break;
+    }
+}
+
+static void apply_theme(const sb_theme_t *t) {
+    const lv_font_t *time_font = t->time_style == SB_TIME_BOLD ? &sb_font_time_bold : &sb_font_time;
+    lv_obj_set_style_bg_color(U.clock, col(t, SB_COLOR_BACKGROUND), 0);
+    lv_obj_set_style_text_color(U.time, col(t, SB_COLOR_TIME), 0);
+    lv_obj_set_style_text_font(U.time, time_font, 0);
+    lv_obj_set_style_text_color(U.date, col(t, SB_COLOR_TEXT), 0);
+    lv_obj_set_style_text_color(U.owner, col(t, SB_COLOR_TEXT), 0);
+    lv_obj_set_style_text_color(U.offline, col(t, SB_COLOR_TEXT), 0);
+    lv_obj_set_style_text_color(U.next, col(t, SB_COLOR_ACCENT), 0);
+    lv_obj_set_style_arc_color(U.seconds, col(t, SB_COLOR_RING_TRACK), LV_PART_MAIN);
+    lv_obj_set_style_arc_color(U.seconds, col(t, SB_COLOR_RING), LV_PART_INDICATOR);
+    lv_obj_set_style_bg_color(U.sun, col(t, SB_COLOR_SUN), 0);
+    lv_obj_set_style_shadow_color(U.sun, col(t, SB_COLOR_SUN), 0);
+    lv_obj_set_hidden(U.seconds, !t->show_seconds);
+    lv_obj_set_hidden(U.sun, !t->show_sun);
+    lv_obj_set_hidden(U.date, !t->show_date);
+    lv_obj_set_hidden(U.owner, !t->show_owner);
+
+    U.breathe_from = col(t, SB_COLOR_ALARM);
+    U.breathe_to = lv_color_mix(lv_color_white(), U.breathe_from, 90);
+    lv_obj_set_style_text_color(U.ring_title, col(t, SB_COLOR_ALARM_TEXT), 0);
+    lv_obj_set_style_text_color(U.ring_time, col(t, SB_COLOR_ALARM_TEXT), 0);
+    lv_obj_set_style_text_font(U.ring_time, time_font, 0);
+    lv_obj_set_style_bg_color(U.snooze_btn, col(t, SB_COLOR_BUTTON), 0);
+    lv_obj_set_style_text_color(U.snooze_label, col(t, SB_COLOR_BUTTON_TEXT), 0);
+    lv_obj_set_style_border_color(U.stop_btn, col(t, SB_COLOR_ALARM_TEXT), 0);
+    lv_obj_set_style_text_color(U.stop_label, col(t, SB_COLOR_ALARM_TEXT), 0);
+
+    draw_pattern(t);
+}
+
 void sb_ui_render(const sb_view_t *v) {
     const sb_view_t *o = &U.last;
     const bool f = U.first || v->locale != o->locale;
@@ -221,6 +330,7 @@ void sb_ui_render(const sb_view_t *v) {
     if (f || v->online != o->online) {
         lv_label_set_text(U.offline, v->online ? "" : sb_text(v->locale, SB_TXT_OFFLINE));
     }
+    if (U.first || memcmp(&v->theme, &o->theme, sizeof(v->theme)) != 0) apply_theme(&v->theme);
     if (f || strcmp(v->time, o->time) != 0) place_sun(v->time);
     if (f || v->second != o->second) lv_arc_set_value(U.seconds, v->time_known ? v->second + 1 : 0);
 

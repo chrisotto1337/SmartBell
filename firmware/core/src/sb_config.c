@@ -41,6 +41,80 @@ static bool parse_alarm(const cJSON *item, sb_alarm_t *a) {
     return true;
 }
 
+static const char *const COLOR_KEYS[SB_COLOR_COUNT] = {
+    [SB_COLOR_BACKGROUND] = "background", [SB_COLOR_TIME] = "time",           [SB_COLOR_TEXT] = "text",
+    [SB_COLOR_ACCENT] = "accent",         [SB_COLOR_RING] = "ring",           [SB_COLOR_RING_TRACK] = "ringTrack",
+    [SB_COLOR_SUN] = "sun",               [SB_COLOR_PATTERN] = "pattern",     [SB_COLOR_ALARM] = "alarm",
+    [SB_COLOR_ALARM_TEXT] = "alarmText",  [SB_COLOR_BUTTON] = "button",       [SB_COLOR_BUTTON_TEXT] = "buttonText",
+};
+static const char *const PATTERN_NAMES[] = {"none", "stars", "dots", "rings", "rays"};
+static const char *const SHOW_KEYS[] = {"seconds", "sun", "date", "owner"};
+
+void sb_theme_default(sb_theme_t *t) {
+    static const uint32_t DEFAULT_COLORS[SB_COLOR_COUNT] = {
+        0x141a3a, 0xeef1fb, 0x9aa3c7, 0xffb547, 0x8ec5ff, 0x1e2652,
+        0xffb547, 0x2e3870, 0xffb547, 0x2b1a00, 0x141a3a, 0xeef1fb,
+    };
+    memcpy(t->colors, DEFAULT_COLORS, sizeof(DEFAULT_COLORS));
+    t->pattern = SB_PATTERN_NONE;
+    t->time_style = SB_TIME_LIGHT;
+    t->show_seconds = t->show_sun = t->show_date = t->show_owner = true;
+}
+
+static bool parse_hex(const cJSON *item, uint32_t *out) {
+    if (!cJSON_IsString(item)) return false;
+    const char *s = item->valuestring;
+    if (strlen(s) != 7 || s[0] != '#') return false;
+    uint32_t v = 0;
+    for (int i = 1; i < 7; i++) {
+        const char c = s[i];
+        const int d = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+        if (d < 0) return false;
+        v = (v << 4) | (uint32_t)d;
+    }
+    *out = v;
+    return true;
+}
+
+static bool *show_flag(sb_theme_t *t, int i) {
+    bool *flags[] = {&t->show_seconds, &t->show_sun, &t->show_date, &t->show_owner};
+    return flags[i];
+}
+
+static void parse_theme(const cJSON *skin, sb_theme_t *t) {
+    sb_theme_default(t);
+    if (!cJSON_IsObject(skin)) return;
+    const cJSON *colors = cJSON_GetObjectItemCaseSensitive(skin, "colors");
+    for (int i = 0; i < SB_COLOR_COUNT; i++) {
+        parse_hex(cJSON_GetObjectItemCaseSensitive(colors, COLOR_KEYS[i]), &t->colors[i]);
+    }
+    const cJSON *pattern = cJSON_GetObjectItemCaseSensitive(skin, "pattern");
+    for (int i = 0; cJSON_IsString(pattern) && i < (int)(sizeof(PATTERN_NAMES) / sizeof(*PATTERN_NAMES)); i++) {
+        if (strcmp(pattern->valuestring, PATTERN_NAMES[i]) == 0) t->pattern = (sb_pattern_t)i;
+    }
+    const cJSON *style = cJSON_GetObjectItemCaseSensitive(skin, "timeStyle");
+    if (cJSON_IsString(style) && strcmp(style->valuestring, "bold") == 0) t->time_style = SB_TIME_BOLD;
+    const cJSON *show = cJSON_GetObjectItemCaseSensitive(skin, "show");
+    for (int i = 0; i < 4; i++) {
+        const cJSON *flag = cJSON_GetObjectItemCaseSensitive(show, SHOW_KEYS[i]);
+        if (cJSON_IsBool(flag)) *show_flag(t, i) = cJSON_IsTrue(flag);
+    }
+}
+
+static void add_theme(cJSON *root, sb_theme_t *t) {
+    cJSON *skin = cJSON_AddObjectToObject(root, "skin");
+    cJSON *colors = cJSON_AddObjectToObject(skin, "colors");
+    for (int i = 0; i < SB_COLOR_COUNT; i++) {
+        char hex[8];
+        snprintf(hex, sizeof(hex), "#%06x", (unsigned)(t->colors[i] & 0xffffff));
+        cJSON_AddStringToObject(colors, COLOR_KEYS[i], hex);
+    }
+    cJSON_AddStringToObject(skin, "pattern", PATTERN_NAMES[t->pattern]);
+    cJSON_AddStringToObject(skin, "timeStyle", t->time_style == SB_TIME_BOLD ? "bold" : "light");
+    cJSON *show = cJSON_AddObjectToObject(skin, "show");
+    for (int i = 0; i < 4; i++) cJSON_AddBoolToObject(show, SHOW_KEYS[i], *show_flag(t, i));
+}
+
 bool sb_config_parse(const char *json, sb_config_t *out) {
     cJSON *root = cJSON_Parse(json);
     if (!cJSON_IsObject(root)) {
@@ -60,6 +134,7 @@ bool sb_config_parse(const char *json, sb_config_t *out) {
         if (out->alarm_count >= SB_MAX_ALARMS) break;
         if (parse_alarm(alarm, &out->alarms[out->alarm_count])) out->alarm_count++;
     }
+    parse_theme(cJSON_GetObjectItemCaseSensitive(root, "skin"), &out->theme);
     cJSON_Delete(root);
     return true;
 }
@@ -84,6 +159,8 @@ bool sb_config_to_json(const sb_config_t *c, char *buf, size_t len) {
         cJSON_AddStringToObject(item, "label", a->label);
         cJSON_AddItemToArray(alarms, item);
     }
+    sb_theme_t theme = c->theme;
+    add_theme(root, &theme);
     const bool ok = cJSON_PrintPreallocated(root, buf, (int)len, false);
     cJSON_Delete(root);
     return ok;

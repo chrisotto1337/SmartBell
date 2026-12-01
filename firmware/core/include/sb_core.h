@@ -31,6 +31,7 @@ typedef struct {
     char code[12];     /* pairing code */
     char owner[SB_NICK_LEN];
     char ring_title[SB_LABEL_LEN]; /* label of the ringing alarm, or a default */
+    sb_theme_t theme;              /* the owner's skin, or the default look */
 } sb_view_t;
 
 /** Loads identity and stored alarms. Call once at boot, before anything else. */

@@ -48,6 +48,12 @@ export function HomeScreen({ me, onSignedOut }: { me: Me; onSignedOut: () => voi
         <ClockList nickname={member.nickname} own />
       </section>
 
+      <nav class="links">
+        <a href="#/skins" class="link-row">
+          <span>{t("skins.link")}</span>
+        </a>
+      </nav>
+
       <section>
         <h2>{t("home.profile")}</h2>
         <div class="profile-row">
