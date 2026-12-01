@@ -60,6 +60,10 @@ Plugins are signed with your own key, so only plugins you built run on the clock
 
 Details: `plugins/README.md`.
 
+## 6. Spotify (optional)
+
+See `docs/SPOTIFY.md`: a Spotify app with Premium, then the GitHub secrets `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` and `SMARTBELL_TOKEN_KEY`.
+
 ## Good to know
 
 - **Passkeys belong to the address.** If you later move SmartBell to your own domain, everyone needs a new invitation once. If you want your own domain, it is easiest to set it up before inviting the kids.
