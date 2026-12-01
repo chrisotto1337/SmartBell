@@ -62,6 +62,22 @@ bool sb_hal_battery(int *percent, bool *charging) {
     *charging = FAKE.charging;
     return true;
 }
+bool sb_hal_voice_start(void) {
+    if (FAKE.no_mic) return false;
+    FAKE.voice_starts++;
+    FAKE.recording = true;
+    return true;
+}
+void sb_hal_voice_stop(const sb_voice_request_t *request) {
+    FAKE.voice_stops++;
+    FAKE.recording = false;
+    FAKE.last_voice = *request;
+    snprintf(FAKE.last_voice_device, sizeof(FAKE.last_voice_device), "%s", request->device_id);
+}
+void sb_hal_voice_cancel(void) {
+    FAKE.voice_cancels++;
+    FAKE.recording = false;
+}
 void sb_hal_plugins_sync(const sb_plugin_ref_t *refs, int count) { (void)refs; FAKE.plugin_syncs++; FAKE.synced_count = count; }
 bool sb_hal_plugin_load(const sb_plugin_ref_t *ref, const sb_plugin_api_t *api, char *err, size_t len) {
     for (int i = 0; i < 4; i++) {

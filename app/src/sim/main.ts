@@ -4,6 +4,7 @@
  * clock and network, implemented with web APIs.
  */
 import "@fontsource-variable/lexend";
+import { SimVoice } from "./voice";
 import "./sim.css";
 import { SimAudio } from "./audio";
 
@@ -89,6 +90,7 @@ interface Exports {
   sim_close_app(): void;
   sim_net_message(ptr: number): void;
   sim_device_id(): number;
+  sim_voice_result(id: number, ok: number, heard: number, reply: number): void;
   sim_alloc(size: number): number;
   sim_free(ptr: number): void;
 }
@@ -118,6 +120,9 @@ function withString(text: string, use: (ptr: number) => void) {
 }
 
 const audio = new SimAudio();
+const voice = new SimVoice((id, ok, heard, reply) =>
+  withString(heard, (h) => withString(reply, (r) => wasm.sim_voice_result(id, ok ? 1 : 0, h, r))),
+);
 let socket: WebSocket | null = null;
 let image: ImageData | null = null;
 
@@ -153,6 +158,10 @@ const env = {
   js_brightness: (percent: number) => {
     canvas.style.filter = preview || percent >= 100 ? "" : `brightness(${Math.max(0.35, percent / 100).toFixed(2)})`;
   },
+  js_voice_start: () => (preview ? 0 : voice.start() ? 1 : 0),
+  js_voice_stop: (id: number, devicePtr: number, secretPtr: number, timePtr: number, locale: number) =>
+    voice.stop(id, readString(devicePtr), readString(secretPtr), readString(timePtr), locale === 1 ? "en" : "de"),
+  js_voice_cancel: () => voice.cancel(),
   js_log: (ptr: number) => console.info("[smartbell]", readString(ptr)),
   js_flush: (x1: number, y1: number, x2: number, y2: number, fb: number, stride: number) => {
     const w = x2 - x1 + 1;

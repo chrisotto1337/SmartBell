@@ -15,7 +15,7 @@
 #define KEY_CONFIG "config"
 #define CONFIG_JSON_MAX 12288
 
-typedef enum { UI_CLOCK, UI_LAUNCHER, UI_APP, UI_PLUGIN } ui_mode_t;
+typedef enum { UI_CLOCK, UI_LAUNCHER, UI_APP, UI_PLUGIN, UI_TALK } ui_mode_t;
 
 static struct {
     char device_id[40];
@@ -46,6 +46,13 @@ static struct {
     int launcher_slots[SB_MAX_APPS]; /* plugin slot per launcher entry after the apps */
     char plugin_status[600];
     bool plugin_status_due;
+    /* voice */
+    sb_talk_t talk;
+    uint32_t voice_id;
+    uint64_t voice_since;
+    char talk_note[96]; /* an error or hint instead of the usual status */
+    char talk_heard[160];
+    char talk_text[SB_TALK_TEXT_LEN];
 } S;
 
 static sb_locale_t host_locale(void) { return S.config.locale; }
@@ -143,10 +150,13 @@ static void finish_once_alarm(void) {
     }
 }
 
+static void stop_voice(void);
+
 static void handle_ring_event(sb_ring_event_t event) {
     switch (event) {
     case SB_RING_STARTED:
     case SB_RING_RESUMED:
+        if (S.ui == UI_TALK) stop_voice(); /* the microphone and Claude's voice make way first */
         sb_hal_audio_start(S.ringer.alarm.sound);
         send_ring_event(event == SB_RING_STARTED ? "started" : "resumed");
         break;
@@ -199,6 +209,7 @@ static void apply_config(const cJSON *config) {
             }
         }
         if (S.ui != UI_CLOCK && next.app_count != S.config.app_count) sb_core_close_app();
+        if (S.ui == UI_TALK && !next.ai_enabled) sb_core_close_app();
         if (S.ui == UI_PLUGIN) sb_core_close_app();
         S.config = next;
         sb_plugins_config(S.config.plugins, S.config.plugin_count, false);
@@ -327,6 +338,17 @@ static void build_view(const sb_time_t *now, bool time_known) {
     v->app_count += sb_plugins_screens(&v->app_names[v->app_count], S.launcher_slots, SB_MAX_APPS - v->app_count);
     snprintf(v->app_error, sizeof(v->app_error), "%s", S.app_error);
 
+    v->ai = S.config.ai_enabled && S.config.paired;
+    v->talk = S.talk;
+    snprintf(v->talk_heard, sizeof(v->talk_heard), "%s", S.talk_heard);
+    snprintf(v->talk_text, sizeof(v->talk_text), "%s", S.talk_text);
+    if (S.talk_note[0]) {
+        snprintf(v->talk_status, sizeof(v->talk_status), "%s", S.talk_note);
+    } else {
+        static const sb_text_id_t STATUS[] = {SB_TXT_TALK_HOLD, SB_TXT_TALK_LISTENING, SB_TXT_TALK_THINKING,
+                                              SB_TXT_TALK_AGAIN, SB_TXT_TALK_ERROR};
+        snprintf(v->talk_status, sizeof(v->talk_status), "%s", sb_text(loc, STATUS[S.talk]));
+    }
     v->night = S.brightness < 100 && S.ringer.state != SB_RINGER_RINGING;
     v->brightness = S.brightness;
     v->battery = S.battery;
@@ -341,6 +363,8 @@ static void build_view(const sb_time_t *now, bool time_known) {
 
     if (S.ringer.state == SB_RINGER_RINGING) {
         v->mode = SB_MODE_RINGING;
+    } else if (S.ui == UI_TALK) {
+        v->mode = SB_MODE_TALK;
     } else if (S.ui == UI_APP || S.ui == UI_PLUGIN) {
         v->mode = SB_MODE_APP;
     } else if (S.ui == UI_LAUNCHER) {
@@ -446,6 +470,17 @@ static void check_battery(uint64_t now_ms) {
     }
 }
 
+static void run_voice(uint64_t now_ms) {
+    if (S.ui != UI_TALK) return;
+    if (S.talk == SB_TALK_LISTENING && now_ms - S.voice_since >= SB_VOICE_MAX_MS) sb_core_talk_release();
+    if (S.talk == SB_TALK_THINKING && now_ms - S.voice_since >= SB_VOICE_TIMEOUT_MS) {
+        sb_hal_voice_cancel();
+        S.voice_id++;
+        S.talk = SB_TALK_ERROR;
+    }
+    if (S.talk == SB_TALK_LISTENING || S.talk == SB_TALK_THINKING) S.last_touch = now_ms; /* no idle close meanwhile */
+}
+
 static void run_apps(uint64_t now_ms) {
     /* Ringing always wins: the app closes so nothing covers the alarm. */
     if (S.ringer.state == SB_RINGER_RINGING && S.ui != UI_CLOCK) sb_core_close_app();
@@ -488,6 +523,7 @@ void sb_core_tick(void) {
     handle_ring_event(sb_ringer_tick(&S.ringer, S.config.alarms, S.config.alarm_count, &S.now, S.time_known, now_ms));
     run_apps(now_ms);
     maybe_update();
+    run_voice(now_ms);
     run_plugins(now_ms);
     update_brightness(now_ms);
     check_battery(now_ms);
@@ -499,6 +535,65 @@ void sb_core_tick(void) {
 void sb_core_set_drawer(const sb_draw_t *draw) {
     S.draw = draw;
     sb_plugins_set_drawer(draw);
+}
+
+void sb_core_open_talk(void) {
+    if (S.ringer.state == SB_RINGER_RINGING || !S.config.ai_enabled || !S.config.paired) return;
+    sb_app_stop();
+    S.ui = UI_TALK;
+    S.talk = SB_TALK_READY;
+    S.talk_note[0] = S.talk_heard[0] = S.talk_text[0] = '\0';
+    S.last_touch = sb_hal_millis();
+}
+
+void sb_core_talk_press(void) {
+    if (S.ui != UI_TALK || S.ringer.state == SB_RINGER_RINGING) return;
+    if (S.talk == SB_TALK_LISTENING || S.talk == SB_TALK_THINKING) return;
+    if (S.talk == SB_TALK_ANSWER) sb_hal_voice_cancel(); /* stop the spoken answer */
+    S.last_touch = sb_hal_millis();
+    S.talk_note[0] = '\0';
+    if (!S.online) {
+        S.talk = SB_TALK_ERROR;
+        snprintf(S.talk_note, sizeof(S.talk_note), "%s", sb_text(S.config.locale, SB_TXT_TALK_OFFLINE));
+        return;
+    }
+    if (!sb_hal_voice_start()) {
+        S.talk = SB_TALK_ERROR;
+        snprintf(S.talk_note, sizeof(S.talk_note), "%s", sb_text(S.config.locale, SB_TXT_TALK_NO_MIC));
+        return;
+    }
+    S.talk = SB_TALK_LISTENING;
+    S.voice_since = sb_hal_millis();
+}
+
+void sb_core_talk_release(void) {
+    if (S.ui != UI_TALK || S.talk != SB_TALK_LISTENING) return;
+    sb_voice_request_t req = {.id = ++S.voice_id, .device_id = S.device_id, .secret = S.secret, .locale = S.config.locale};
+    if (S.time_known) {
+        const unsigned h = (unsigned)S.now.hour % 24u, m = (unsigned)S.now.minute % 60u;
+        req.local_time[0] = (char)('0' + h / 10);
+        req.local_time[1] = (char)('0' + h % 10);
+        req.local_time[2] = ':';
+        req.local_time[3] = (char)('0' + m / 10);
+        req.local_time[4] = (char)('0' + m % 10);
+        req.local_time[5] = '\0';
+    }
+    S.talk = SB_TALK_THINKING;
+    S.voice_since = sb_hal_millis();
+    S.last_touch = S.voice_since;
+    sb_hal_voice_stop(&req);
+}
+
+void sb_core_voice_result(uint32_t id, bool ok, const char *heard, const char *reply) {
+    if (S.ui != UI_TALK || S.talk != SB_TALK_THINKING || id != S.voice_id) return; /* too late or cancelled */
+    S.last_touch = sb_hal_millis();
+    if (!ok) {
+        S.talk = SB_TALK_ERROR;
+        return;
+    }
+    snprintf(S.talk_heard, sizeof(S.talk_heard), "%s", heard ? heard : "");
+    snprintf(S.talk_text, sizeof(S.talk_text), "%s", reply ? reply : "");
+    S.talk = SB_TALK_ANSWER;
 }
 
 void sb_core_open_launcher(void) {
@@ -560,7 +655,14 @@ void sb_core_preview_app(const char *code) {
     start_app("preview0", code);
 }
 
+static void stop_voice(void) {
+    if (S.talk == SB_TALK_LISTENING || S.talk == SB_TALK_THINKING || S.talk == SB_TALK_ANSWER) sb_hal_voice_cancel();
+    S.voice_id++; /* a late answer is ignored */
+    S.talk = SB_TALK_READY;
+}
+
 void sb_core_close_app(void) {
+    if (S.ui == UI_TALK) stop_voice();
     if (S.ui == UI_PLUGIN) sb_plugins_close(S.open_plugin);
     S.open_plugin = -1;
     sb_app_stop();

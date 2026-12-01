@@ -21,6 +21,15 @@ static const char *const TEXT[2][SB_TXT_COUNT] = {
             [SB_TXT_APP_MISSING] = "Die App ist noch nicht da. Ist der Wecker verbunden?",
             [SB_TXT_BATTERY_LOW] = "Akku fast leer, bitte laden",
             [SB_TXT_PLUGIN_BROKE] = "Die Erweiterung wurde gestoppt.",
+            [SB_TXT_TALK] = "Frag Claude",
+            [SB_TXT_TALK_HOLD] = "Halte den Knopf und sprich",
+            [SB_TXT_TALK_LISTENING] = "Ich höre zu …",
+            [SB_TXT_TALK_THINKING] = "Ich denke nach …",
+            [SB_TXT_TALK_AGAIN] = "Noch eine Frage? Knopf halten",
+            [SB_TXT_TALK_ERROR] = "Das hat nicht geklappt. Versuch es noch einmal.",
+            [SB_TXT_TALK_OFFLINE] = "Dafür muss der Wecker im WLAN sein.",
+            [SB_TXT_TALK_NO_MIC] = "Dieser Wecker hat kein Mikrofon.",
+            [SB_TXT_TALK_AI_NOTE] = "Claude ist eine KI, kein Mensch.",
         },
     [SB_LOCALE_EN] =
         {
@@ -42,6 +51,15 @@ static const char *const TEXT[2][SB_TXT_COUNT] = {
             [SB_TXT_APP_MISSING] = "The app has not arrived yet. Is the clock connected?",
             [SB_TXT_BATTERY_LOW] = "Battery low, please charge",
             [SB_TXT_PLUGIN_BROKE] = "The add-on was stopped.",
+            [SB_TXT_TALK] = "Ask Claude",
+            [SB_TXT_TALK_HOLD] = "Hold the button and talk",
+            [SB_TXT_TALK_LISTENING] = "Listening …",
+            [SB_TXT_TALK_THINKING] = "Thinking …",
+            [SB_TXT_TALK_AGAIN] = "Another question? Hold the button",
+            [SB_TXT_TALK_ERROR] = "That did not work. Please try again.",
+            [SB_TXT_TALK_OFFLINE] = "The clock needs Wi-Fi for this.",
+            [SB_TXT_TALK_NO_MIC] = "This clock has no microphone.",
+            [SB_TXT_TALK_AI_NOTE] = "Claude is an AI, not a person.",
         },
 };
 

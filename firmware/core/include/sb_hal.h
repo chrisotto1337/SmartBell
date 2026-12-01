@@ -48,6 +48,23 @@ bool sb_hal_battery(int *percent, bool *charging);
  *  only calls this when no alarm is due soon. Boards without updates ignore it. */
 void sb_hal_ota_start(const char *url);
 
+/* ---- Voice: push-to-talk with Claude, through the server (docs/AI.md). */
+typedef struct {
+    uint32_t id;           /* echoed back in sb_core_voice_result */
+    const char *device_id; /* the board sends these to the server to prove who it is */
+    const char *secret;
+    char local_time[6];    /* "HH:MM", for quiet hours on the server */
+    sb_locale_t locale;
+} sb_voice_request_t;
+
+/** Starts recording. False if the board has no microphone. */
+bool sb_hal_voice_start(void);
+/** Stops recording and sends it. The board answers later with sb_core_voice_result, from the main loop. */
+void sb_hal_voice_stop(const sb_voice_request_t *request);
+/** Stops recording, upload and the spoken answer. The core calls this right before an alarm
+ *  rings, so it must never stop or delay the alarm sound that follows. */
+void sb_hal_voice_cancel(void);
+
 /* ---- Plugins (see sb_plugin.h). Boards without plugin support return false. */
 struct sb_plugin_api;
 
