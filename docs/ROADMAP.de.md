@@ -40,10 +40,12 @@ Kern-Firmware auf dem Waveshare 1.43C: Board-Schicht, Koppeln, Alarm ohne WLAN, 
 
 **Gebaut:** Board-Schicht in `firmware/boards/waveshare-1.43c/` (kompiliert in der CI), Nachtmodus und Akku in Kern, Server und App, Firmware-Releases aus GitHub-Tags mit Update-Angebot vom Server. **Noch offen:** das erste Board. Pins und Akku-Teiler müssen geprüft werden, siehe Board-README.
 
-### M7 Plugins
+### M7 Plugins (gebaut, noch nicht auf Hardware getestet)
 Plugin-Lader mit `elf_loader`, Signatur in der CI, Freigabe durch den Admin, Notfallmodus.
 
 **Fertig, wenn:** ein signiertes Plugin nach Freigabe installiert wird und ein absichtlich fehlerhaftes Plugin den Alarm nicht stoppt.
+
+**Gebaut:** Plugin-Schnittstelle und sicherer Modus im Kern (Host-Tests), ELF-Loader mit Signaturprüfung auf dem Board (kompiliert in der CI), Signieren in der CI, Katalog, Freigabe pro Wecker und Status in Server und App, zwei Beispiel-Plugins (Nachtlicht, Absturz-Test). **Noch offen:** der Lauf auf dem ersten Board.
 
 ### M8 Spotify
 Spotify-Konten pro Mitglied verknüpfen, mit einer Playlist wecken. Wiedergabe direkt auf dem Gerät prüfen.

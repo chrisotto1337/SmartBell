@@ -116,10 +116,13 @@ Lua 5.4 in einer Sandbox im Kern (`firmware/core/src/sb_app.c`): Zeichnen, die U
 Plugins bringen Funktionen, die Skripte nicht können, zum Beispiel Audio-Streaming oder Sprache. Sie werden zur Laufzeit mit Espressifs Komponente `elf_loader` geladen, die auf dem ESP32-S3 Code aus dem PSRAM ausführen kann. Die Firmware im Kern bleibt unverändert.
 
 Plugins laufen nicht abgeschottet, deshalb sind sie abgesichert:
-- **Signiert.** Die CI baut jedes Plugin aus `plugins/` für jede Chip-Architektur und signiert es mit dem Maintainer-Schlüssel. Das Gerät lädt nur Plugins mit gültiger Signatur.
-- **Freigegeben.** Der Familien-Admin muss jedes Plugin freigeben, bevor es auf ein Gerät kommt.
-- **Notfallmodus.** Stürzt das Gerät kurz nach dem Laden von Plugins ab, startet es beim nächsten Mal ohne Plugins und meldet das Problem. Der Alarm funktioniert weiter.
-- **Versionierte Schnittstelle.** Der Kern bietet eine versionierte C-Schnittstelle. Ein Plugin gibt an, welche Version es braucht.
+- **Signiert.** Die CI baut jedes Plugin aus `plugins/` und signiert es mit dem Maintainer-Schlüssel (ECDSA P-256 über Name, Version, Chip und SHA-256). Das Gerät lädt nur Plugins mit gültiger Signatur, geprüft vor dem Speichern und vor dem Laden.
+- **Freigegeben.** Ein Familien-Admin muss jedes Plugin pro Wecker freigeben. Kinder können das nicht, auch nicht auf ihrem eigenen Wecker.
+- **Aus dem Weg.** Plugins laden nie kurz vor einem Wecker und pausieren, während er klingelt oder schlummert.
+- **Sicherer Modus.** Startet das Gerät zweimal neu, bevor seine Plugins 10 Minuten stabil liefen, startet es ohne Plugins und meldet das. Der Alarm funktioniert weiter.
+- **Versionierte Schnittstelle.** `firmware/core/include/sb_plugin.h`. Ein Plugin gibt an, für welche Version es gebaut ist.
+
+Details und Veröffentlichen: `plugins/README.de.md`.
 
 ### Updates der Kern-Firmware
 Selten und nur durch den Maintainer. Über WLAN mit zwei Partitionen: Besteht ein neues Image seinen Selbsttest nicht, springt das Gerät von selbst auf die alte Version zurück.
@@ -156,6 +159,7 @@ Ein Gerät hält eine WebSocket-Verbindung zu `/api/device/ws?id=<Geräte-ID>` o
 | Server → Gerät | `{"type":"config","config":{…}}` | Gekoppelt: Besitzer, Sprache, Weckzeiten, Skin, Nachtmodus, App-Liste und, falls vorhanden, eine neuere Firmware. Kommt nach hello und nach jeder Änderung. Das Gerät speichert sie, damit Weckzeiten ohne WLAN funktionieren. |
 | Server → Gerät | `{"type":"app","id","version","code"}` | Code einer freigegebenen App, nach jeder Config. |
 | Gerät → Server | `{"type":"status","battery","charging"}` | Akku in Prozent, nach hello und bei Änderungen ab 5 Prozentpunkten. |
+| Gerät → Server | `{"type":"plugins","safeMode","plugins":[{"name","version","state","error"}]}` | Sicherer Modus und Zustand jedes Plugins, wenn er sich ändert. |
 | Gerät → Server | `{"type":"ring","alarmId","event"}` | `started`, `resumed`, `snoozed`, `dismissed`, `timeout`. Ein einmaliger Wecker wird nach dem Klingeln ausgeschaltet. |
 | Server → Gerät | `{"type":"unpaired"}` | Das Gerät vergisst seine Weckzeiten und fragt nach einem neuen Code. |
 | Server → Gerät | `{"type":"error","code":"auth"}` | Falsches Geheimnis, die Verbindung wird geschlossen. |
