@@ -9,6 +9,8 @@ export interface Bindings {
   SETUP_TOKEN?: string;
   /** GitHub repository with firmware releases, e.g. "owner/SmartBell". */
   FIRMWARE_REPO?: string;
+  /** Public key for plugin signatures: uncompressed P-256 point as hex (plugins/public-key.txt). */
+  PLUGIN_PUBLIC_KEY?: string;
 }
 
 export interface Variables {

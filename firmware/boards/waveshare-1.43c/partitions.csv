@@ -4,3 +4,6 @@ otadata,  data, ota,     0x49000,  0x2000
 phy_init, data, phy,     0x4b000,  0x1000
 ota_0,    app,  ota_0,   0x50000,  0x3a0000
 ota_1,    app,  ota_1,   0x3f0000, 0x3a0000
+# Four slots of 112 KB for signed plugins (see main/plugins.c). Changing this
+# table needs a flash over USB, updates over Wi-Fi keep the old table.
+plugins,  data,  0x40,   0x790000, 0x70000

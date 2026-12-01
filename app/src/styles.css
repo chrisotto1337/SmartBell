@@ -1040,3 +1040,22 @@ input[type="range"] {
 .battery-low {
   color: var(--rose);
 }
+
+/* Plugins */
+.plugin-row {
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--night-line);
+}
+
+.plugin-row .switch-row {
+  align-items: flex-start;
+}
+
+.plugin-state {
+  margin-top: 0.25rem;
+  font-size: var(--step--1);
+}
+
+.danger-text {
+  color: var(--rose);
+}

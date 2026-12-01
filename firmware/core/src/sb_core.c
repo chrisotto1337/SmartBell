@@ -7,14 +7,15 @@
 #include "sb_alarm.h"
 #include "sb_config.h"
 #include "sb_hal.h"
+#include "sb_plugins.h"
 #include "sb_text.h"
 
 #define KEY_ID "dev_id"
 #define KEY_SECRET "dev_secret"
 #define KEY_CONFIG "config"
-#define CONFIG_JSON_MAX 8192
+#define CONFIG_JSON_MAX 12288
 
-typedef enum { UI_CLOCK, UI_LAUNCHER, UI_APP } ui_mode_t;
+typedef enum { UI_CLOCK, UI_LAUNCHER, UI_APP, UI_PLUGIN } ui_mode_t;
 
 static struct {
     char device_id[40];
@@ -40,7 +41,16 @@ static struct {
     bool charging, charging_sent;
     uint64_t battery_checked;
     bool battery_checked_once, battery_due;
+    /* plugins */
+    int open_plugin;
+    int launcher_slots[SB_MAX_APPS]; /* plugin slot per launcher entry after the apps */
+    char plugin_status[600];
+    bool plugin_status_due;
 } S;
+
+static sb_locale_t host_locale(void) { return S.config.locale; }
+static const char *host_owner(void) { return S.config.owner; }
+static const sb_plugins_host_t PLUGIN_HOST = {host_locale, host_owner};
 
 static void app_key(char *out, size_t len, const char *prefix, const char *id) {
     snprintf(out, len, "%s%.8s", prefix, id);
@@ -170,6 +180,7 @@ void sb_core_net_state(bool connected) {
     if (connected) {
         send_hello();
         S.battery_due = true; /* report the battery again after hello */
+        S.plugin_status_due = true;
     }
 }
 
@@ -188,7 +199,9 @@ static void apply_config(const cJSON *config) {
             }
         }
         if (S.ui != UI_CLOCK && next.app_count != S.config.app_count) sb_core_close_app();
+        if (S.ui == UI_PLUGIN) sb_core_close_app();
         S.config = next;
+        sb_plugins_config(S.config.plugins, S.config.plugin_count, false);
         S.pairing_code[0] = '\0';
         save_config();
     }
@@ -200,6 +213,7 @@ static void unpair(void) {
     sb_core_close_app();
     sb_hal_storage_erase(KEY_CONFIG);
     load_config();
+    sb_plugins_config(S.config.plugins, S.config.plugin_count, false);
     send_hello(); /* asks for a new pairing code */
 }
 
@@ -309,6 +323,8 @@ static void build_view(const sb_time_t *now, bool time_known) {
     for (int i = 0; i < S.config.app_count; i++) {
         snprintf(v->app_names[i], sizeof(v->app_names[i]), "%s", S.config.apps[i].name);
     }
+    /* Plugins with a screen come after the apps, as long as there is room. */
+    v->app_count += sb_plugins_screens(&v->app_names[v->app_count], S.launcher_slots, SB_MAX_APPS - v->app_count);
     snprintf(v->app_error, sizeof(v->app_error), "%s", S.app_error);
 
     v->night = S.brightness < 100 && S.ringer.state != SB_RINGER_RINGING;
@@ -325,7 +341,7 @@ static void build_view(const sb_time_t *now, bool time_known) {
 
     if (S.ringer.state == SB_RINGER_RINGING) {
         v->mode = SB_MODE_RINGING;
-    } else if (S.ui == UI_APP) {
+    } else if (S.ui == UI_APP || S.ui == UI_PLUGIN) {
         v->mode = SB_MODE_APP;
     } else if (S.ui == UI_LAUNCHER) {
         v->mode = SB_MODE_LAUNCHER;
@@ -347,8 +363,12 @@ void sb_core_init(void) {
     S.battery = -1;
     S.battery_sent = -100;
     S.brightness = -1;
+    S.open_plugin = -1;
+    sb_plugins_init(&PLUGIN_HOST);
+    sb_plugins_set_drawer(draw);
     load_identity();
     load_config();
+    sb_plugins_config(S.config.plugins, S.config.plugin_count, true);
     sb_core_tick();
 }
 
@@ -361,6 +381,10 @@ static const sb_app_env_t *app_env(void) {
 
 static void app_failed(const char *err) {
     snprintf(S.app_error, sizeof(S.app_error), "%.40s %.110s", sb_text(S.config.locale, SB_TXT_APP_ERROR), err);
+}
+
+static void plugin_failed(void) {
+    snprintf(S.app_error, sizeof(S.app_error), "%s", sb_text(S.config.locale, SB_TXT_PLUGIN_BROKE));
 }
 
 /** A newer firmware is installed when nothing is ringing and no alarm is due soon. */
@@ -426,10 +450,34 @@ static void run_apps(uint64_t now_ms) {
     /* Ringing always wins: the app closes so nothing covers the alarm. */
     if (S.ringer.state == SB_RINGER_RINGING && S.ui != UI_CLOCK) sb_core_close_app();
     if (S.ui != UI_CLOCK && now_ms - S.last_touch > SB_APP_IDLE_MS) sb_core_close_app();
+    if (S.ui == UI_PLUGIN && !sb_plugins_loaded(S.open_plugin) && !S.app_error[0]) {
+        plugin_failed();
+    }
     if (S.ui == UI_APP && sb_app_running() && now_ms - S.last_app_tick >= SB_APP_TICK_MS) {
         S.last_app_tick = now_ms;
         char err[160];
         if (!sb_app_tick(app_env(), err, sizeof(err))) app_failed(err);
+    }
+}
+
+/** Plugins never load close to an alarm and pause while one rings or snoozes. */
+static void run_plugins(uint64_t now_ms) {
+    const bool paused = S.ringer.state != SB_RINGER_IDLE;
+    int minutes = 0;
+    const bool alarm_soon = S.time_known &&
+                            sb_alarm_next(S.config.alarms, S.config.alarm_count, &S.now, &minutes) >= 0 &&
+                            minutes < SB_PLUGIN_ALARM_GAP_MIN;
+    const bool may_load = S.config.paired && now_ms >= SB_PLUGIN_LOAD_DELAY_MS && !alarm_soon;
+    sb_plugins_tick(now_ms, may_load, paused);
+
+    if (!S.online || !S.config.paired) return;
+    if (S.config.plugin_count == 0 && !sb_plugins_safe_mode() && S.plugin_status[0] == '\0') return;
+    char status[sizeof(S.plugin_status)];
+    sb_plugins_status_json(status, sizeof(status));
+    if (S.plugin_status_due || strcmp(status, S.plugin_status) != 0) {
+        sb_hal_net_send(status);
+        snprintf(S.plugin_status, sizeof(S.plugin_status), "%s", status);
+        S.plugin_status_due = false;
     }
 }
 
@@ -440,6 +488,7 @@ void sb_core_tick(void) {
     handle_ring_event(sb_ringer_tick(&S.ringer, S.config.alarms, S.config.alarm_count, &S.now, S.time_known, now_ms));
     run_apps(now_ms);
     maybe_update();
+    run_plugins(now_ms);
     update_brightness(now_ms);
     check_battery(now_ms);
     build_view(&S.now, S.time_known);
@@ -449,6 +498,7 @@ void sb_core_tick(void) {
 
 void sb_core_set_drawer(const sb_draw_t *draw) {
     S.draw = draw;
+    sb_plugins_set_drawer(draw);
 }
 
 void sb_core_open_launcher(void) {
@@ -475,8 +525,25 @@ static void start_app(const char *id, const char *code) {
     }
 }
 
+static void open_plugin(int slot) {
+    S.ui = UI_PLUGIN;
+    S.open_plugin = slot;
+    S.app_error[0] = '\0';
+    S.last_touch = sb_hal_millis();
+    if (S.draw) {
+        S.draw->begin();
+        S.draw->clear(S.config.theme.colors[SB_COLOR_BACKGROUND]);
+        S.draw->end();
+    }
+    if (!sb_plugins_open(slot)) plugin_failed();
+}
+
 void sb_core_open_app(int index) {
-    if (index < 0 || index >= S.config.app_count || S.ringer.state == SB_RINGER_RINGING) return;
+    if (index < 0 || S.ringer.state == SB_RINGER_RINGING) return;
+    if (index >= S.config.app_count) {
+        if (index < S.view.app_count) open_plugin(S.launcher_slots[index - S.config.app_count]);
+        return;
+    }
     static char code[SB_APP_CODE_MAX + 1];
     char key[16];
     app_key(key, sizeof(key), "a_", S.config.apps[index].id);
@@ -494,6 +561,8 @@ void sb_core_preview_app(const char *code) {
 }
 
 void sb_core_close_app(void) {
+    if (S.ui == UI_PLUGIN) sb_plugins_close(S.open_plugin);
+    S.open_plugin = -1;
     sb_app_stop();
     S.ui = UI_CLOCK;
     S.app_error[0] = '\0';
@@ -501,6 +570,12 @@ void sb_core_close_app(void) {
 
 void sb_core_app_tap(int x, int y) {
     S.last_touch = sb_hal_millis();
+    if (S.ui == UI_PLUGIN) {
+        if (!S.app_error[0] && !sb_plugins_tap(S.open_plugin, x, y)) {
+            plugin_failed();
+        }
+        return;
+    }
     if (S.ui != UI_APP || !sb_app_running()) return;
     char err[160];
     if (!sb_app_tap(x, y, app_env(), err, sizeof(err))) app_failed(err);

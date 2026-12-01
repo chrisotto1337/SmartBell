@@ -4,7 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
-    tags: ["firmware-v*"]
+    tags: ["firmware-v*", "plugin-*"]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -35,6 +35,8 @@ jobs:
         run: npm run sim
       - run: npm run build
       - run: npm test
+      - name: Plugin signing self-test
+        run: node plugins/tools/selftest.mjs
 
   firmware:
     name: Firmware (Waveshare 1.43C)
@@ -78,6 +80,53 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: smartbell-waveshare-1.43c.bin
+
+  plugins:
+    name: Plugin ${{ matrix.plugin }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        plugin: [nightlight, crash-test]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build with ESP-IDF
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.4.2
+          target: esp32s3
+          path: plugins/${{ matrix.plugin }}
+          command: idf.py build > build.log 2>&1 || (tail -60 build.log; exit 1)
+      - name: Report build errors
+        if: failure()
+        run: |
+          grep -E "error:|Error |FAILED|undefined reference" plugins/${{ matrix.plugin }}/build.log | head -45 | while IFS= read -r line; do
+            echo "::error::${line//%/%25}"
+          done
+      - name: Collect plugin
+        run: cp plugins/${{ matrix.plugin }}/build/${{ matrix.plugin }}.app.elf ${{ matrix.plugin }}.elf
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plugin-${{ matrix.plugin }}
+          path: ${{ matrix.plugin }}.elf
+      # A tag plugin-<name>-vX.Y.Z signs that plugin and publishes it. The
+      # maintainer then adds it to the catalog in the app ("Plugins von GitHub holen").
+      - name: Sign
+        if: startsWith(github.ref, format('refs/tags/plugin-{0}-v', matrix.plugin))
+        run: |
+          version="${GITHUB_REF#refs/tags/plugin-${{ matrix.plugin }}-v}"
+          node plugins/tools/sign.mjs ${{ matrix.plugin }} "$version" ${{ matrix.plugin }}.elf "$GITHUB_REPOSITORY" ${{ matrix.plugin }}.json
+        env:
+          SMARTBELL_PLUGIN_KEY: ${{ secrets.SMARTBELL_PLUGIN_KEY }}
+      - name: Release
+        if: startsWith(github.ref, format('refs/tags/plugin-{0}-v', matrix.plugin))
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            ${{ matrix.plugin }}.elf
+            ${{ matrix.plugin }}.json
 
   deploy:
     name: Deploy to Cloudflare

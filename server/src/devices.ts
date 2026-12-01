@@ -3,6 +3,7 @@ import type { Bindings } from "./env";
 import { deviceApps } from "./apps";
 import { deviceSkin } from "./skins";
 import { now } from "./util";
+import { devicePlugins, supportsPlugins } from "./plugins";
 
 export interface DeviceRow {
   id: string;
@@ -22,6 +23,8 @@ export interface DeviceRow {
   battery: number | null;
   charging: number | null;
   battery_at: number | null;
+  plugin_status: string | null;
+  plugin_status_at: number | null;
 }
 
 export interface AlarmRow {
@@ -76,6 +79,16 @@ export async function deviceConfig(db: D1Database, device: DeviceRow) {
     ...(skin ? { skin } : {}),
     night: nightJson(device),
     apps: apps.map((a) => ({ id: a.id, name: a.name, version: a.version })),
+    plugins: (await devicePlugins(db, device.id))
+      .filter((p) => supportsPlugins(device.capabilities, p.arch))
+      .map((p) => ({
+        name: p.name,
+        version: p.version,
+        title: owner?.locale === "en" ? p.title_en : p.title_de,
+        url: p.url,
+        sha256: p.sha256,
+        signature: p.signature,
+      })),
   };
 }
 

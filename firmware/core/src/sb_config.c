@@ -135,6 +135,53 @@ static void parse_night(const cJSON *night, sb_config_t *c) {
     if (cJSON_IsNumber(b)) c->night.brightness = (uint8_t)(b->valueint < 5 ? 5 : b->valueint > 100 ? 100 : b->valueint);
 }
 
+static bool is_hex(const char *s, size_t len) {
+    if (strlen(s) != len) return false;
+    for (size_t i = 0; i < len; i++) {
+        const char c = s[i];
+        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
+    }
+    return true;
+}
+
+static bool is_plugin_name(const char *s) {
+    const size_t n = strlen(s);
+    if (n < 2 || n >= SB_PLUGIN_NAME_LEN) return false;
+    for (size_t i = 0; i < n; i++) {
+        const char c = s[i];
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-')) return false;
+    }
+    return true;
+}
+
+/** Only well-formed entries; the board checks the signature before anything runs. */
+static bool parse_plugin(const cJSON *item, sb_plugin_ref_t *p) {
+    memset(p, 0, sizeof(*p));
+    const cJSON *name = cJSON_GetObjectItemCaseSensitive(item, "name");
+    const cJSON *version = cJSON_GetObjectItemCaseSensitive(item, "version");
+    const cJSON *url = cJSON_GetObjectItemCaseSensitive(item, "url");
+    const cJSON *sha = cJSON_GetObjectItemCaseSensitive(item, "sha256");
+    const cJSON *sig = cJSON_GetObjectItemCaseSensitive(item, "signature");
+    if (!cJSON_IsString(name) || !is_plugin_name(name->valuestring)) return false;
+    if (!cJSON_IsString(version) || strlen(version->valuestring) == 0 ||
+        strlen(version->valuestring) >= SB_PLUGIN_VERSION_LEN) {
+        return false;
+    }
+    if (!cJSON_IsString(url) || strncmp(url->valuestring, "https://", 8) != 0 ||
+        strlen(url->valuestring) >= SB_PLUGIN_URL_LEN) {
+        return false;
+    }
+    if (!cJSON_IsString(sha) || !is_hex(sha->valuestring, 64)) return false;
+    if (!cJSON_IsString(sig) || !is_hex(sig->valuestring, 128)) return false;
+    copy_str(p->name, sizeof(p->name), name, "");
+    copy_str(p->version, sizeof(p->version), version, "");
+    copy_str(p->title, sizeof(p->title), cJSON_GetObjectItemCaseSensitive(item, "title"), p->name);
+    copy_str(p->url, sizeof(p->url), url, "");
+    copy_str(p->sha256, sizeof(p->sha256), sha, "");
+    copy_str(p->signature, sizeof(p->signature), sig, "");
+    return true;
+}
+
 bool sb_config_parse(const char *json, sb_config_t *out) {
     cJSON *root = cJSON_Parse(json);
     if (!cJSON_IsObject(root)) {
@@ -175,6 +222,11 @@ bool sb_config_parse(const char *json, sb_config_t *out) {
         copy_str(out->apps[out->app_count].name, SB_APP_NAME_LEN, cJSON_GetObjectItemCaseSensitive(app, "name"), "App");
         out->apps[out->app_count].version = cJSON_IsNumber(version) ? (int64_t)version->valuedouble : 0;
         out->app_count++;
+    }
+    const cJSON *plugin;
+    cJSON_ArrayForEach(plugin, cJSON_GetObjectItemCaseSensitive(root, "plugins")) {
+        if (out->plugin_count >= SB_MAX_PLUGINS) break;
+        if (parse_plugin(plugin, &out->plugins[out->plugin_count])) out->plugin_count++;
     }
     cJSON_Delete(root);
     return true;
@@ -217,6 +269,18 @@ bool sb_config_to_json(const sb_config_t *c, char *buf, size_t len) {
         cJSON_AddStringToObject(item, "name", c->apps[i].name);
         cJSON_AddNumberToObject(item, "version", (double)c->apps[i].version);
         cJSON_AddItemToArray(apps, item);
+    }
+    cJSON *plugins = cJSON_AddArrayToObject(root, "plugins");
+    for (int i = 0; i < c->plugin_count; i++) {
+        const sb_plugin_ref_t *p = &c->plugins[i];
+        cJSON *item = cJSON_CreateObject();
+        cJSON_AddStringToObject(item, "name", p->name);
+        cJSON_AddStringToObject(item, "version", p->version);
+        cJSON_AddStringToObject(item, "title", p->title);
+        cJSON_AddStringToObject(item, "url", p->url);
+        cJSON_AddStringToObject(item, "sha256", p->sha256);
+        cJSON_AddStringToObject(item, "signature", p->signature);
+        cJSON_AddItemToArray(plugins, item);
     }
     const bool ok = cJSON_PrintPreallocated(root, buf, (int)len, false);
     cJSON_Delete(root);

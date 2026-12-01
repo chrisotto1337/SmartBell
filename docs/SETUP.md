@@ -49,6 +49,17 @@ The job log shows the address, usually `https://smartbell.<your-subdomain>.worke
 4. In Safari: **Share → Add to Home Screen**. From now on SmartBell opens like an app.
 5. **Manage family → Invite someone**: one invitation per kid. Open the link or scan the QR code on their iPhone or iPad.
 
+## 5. Plugins (optional)
+
+Plugins are signed with your own key, so only plugins you built run on the clocks.
+
+1. On your computer, in this repository: `node plugins/tools/keygen.mjs`.
+2. Commit `plugins/public-key.txt` (the public half, not secret). Clocks need a firmware built after this commit.
+3. Store the printed private key as the GitHub secret `SMARTBELL_PLUGIN_KEY`. Do not save it anywhere else in the repository.
+4. Release a plugin with a tag, for example `plugin-nightlight-v1.0.0`. Then in the app: **Platform → Add-ons → Get new versions from GitHub**.
+
+Details: `plugins/README.md`.
+
 ## Good to know
 
 - **Passkeys belong to the address.** If you later move SmartBell to your own domain, everyone needs a new invitation once. If you want your own domain, it is easiest to set it up before inviting the kids.
