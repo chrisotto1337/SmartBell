@@ -493,6 +493,120 @@ TEST(core_app_closes_when_idle_and_when_removed) {
     CHECK(!sb_hal_storage_read("a_11112222", code, sizeof(code)));
 }
 
+TEST(core_updates_only_when_safe) {
+    fake_set_time(2026, 12, 7, MON, 6, 0, 0);
+    sb_core_init();
+    sb_core_net_state(true);
+    sb_core_net_message("{\"type\":\"config\",\"config\":{\"owner\":\"Blitz\",\"version\":1,"
+                        "\"alarms\":[{\"id\":\"a1\",\"time\":\"06:45\",\"days\":127}],"
+                        "\"firmware\":{\"version\":\"9.9.9\",\"url\":\"https://example.org/fw.bin\"}}}");
+    sb_core_tick();
+    CHECK(FAKE.ota_url[0] == '\0'); /* alarm in 45 minutes: wait */
+    fake_advance_ms(45 * 60000); /* 06:45, ringing */
+    sb_core_tick();
+    CHECK(FAKE.audio_on);
+    CHECK(FAKE.ota_url[0] == '\0');
+    sb_core_dismiss();
+    fake_advance_ms(60000);
+    sb_core_tick();
+    CHECK_STR(FAKE.ota_url, "https://example.org/fw.bin"); /* next alarm tomorrow */
+
+    /* Same version, or no https: never. */
+    FAKE.ota_url[0] = '\0';
+    sb_core_init();
+    sb_core_net_state(true);
+    sb_core_net_message("{\"type\":\"config\",\"config\":{\"alarms\":[],"
+                        "\"firmware\":{\"version\":\"" SB_FIRMWARE_VERSION "\",\"url\":\"https://x/fw.bin\"}}}");
+    sb_core_tick();
+    sb_core_net_message("{\"type\":\"config\",\"config\":{\"alarms\":[],"
+                        "\"firmware\":{\"version\":\"9.9.9\",\"url\":\"http://x/fw.bin\"}}}");
+    sb_core_tick();
+    CHECK(FAKE.ota_url[0] == '\0');
+}
+
+TEST(core_dims_at_night_and_lights_up_for_alarms) {
+    fake_set_time(2026, 12, 7, MON, 21, 0, 0);
+    sb_core_init();
+    sb_core_net_message("{\"type\":\"config\",\"config\":{\"owner\":\"Blitz\",\"version\":1,"
+                        "\"alarms\":[{\"id\":\"a1\",\"time\":\"06:30\",\"days\":127}],"
+                        "\"night\":{\"from\":\"20:00\",\"to\":\"07:00\",\"brightness\":10}}}");
+    sb_core_tick();
+    CHECK(FAKE.brightness == 10);
+    CHECK(sb_core_view()->night);
+
+    /* A touch lights the screen up for a moment. */
+    sb_core_touch();
+    sb_core_tick();
+    CHECK(FAKE.brightness == 100);
+    fake_advance_ms(SB_WAKE_MS + 1000);
+    sb_core_tick();
+    CHECK(FAKE.brightness == 10);
+
+    /* The night survives a reboot without network, and the alarm is bright. */
+    sb_core_init();
+    fake_set_time(2026, 12, 8, TUE, 6, 29, 30);
+    sb_core_tick();
+    CHECK(FAKE.brightness == 10);
+    fake_advance_ms(30000);
+    sb_core_tick();
+    CHECK(FAKE.audio_on);
+    CHECK(FAKE.brightness == 100);
+    CHECK(!sb_core_view()->night);
+    sb_core_dismiss();
+    sb_core_tick();
+    CHECK(FAKE.brightness == 10); /* still night until 07:00 */
+    fake_advance_ms(31 * 60000);
+    sb_core_tick();
+    CHECK(FAKE.brightness == 100);
+    const int calls = FAKE.brightness_calls;
+    sb_core_tick();
+    CHECK(FAKE.brightness_calls == calls); /* only set on changes */
+}
+
+TEST(core_night_can_be_switched_off) {
+    fake_set_time(2026, 12, 7, MON, 23, 0, 0);
+    sb_core_init();
+    sb_core_tick();
+    CHECK(FAKE.brightness == 15); /* the default night, also before pairing */
+    sb_core_net_message("{\"type\":\"config\",\"config\":{\"owner\":\"Blitz\",\"version\":1,"
+                        "\"alarms\":[],\"night\":{\"enabled\":false}}}");
+    sb_core_tick();
+    CHECK(FAKE.brightness == 100);
+    FAKE.time_known = false; /* without time it is never night */
+    sb_core_tick();
+    CHECK(FAKE.brightness == 100);
+}
+
+TEST(core_reports_battery_and_warns) {
+    FAKE.has_battery = true;
+    FAKE.battery = 80;
+    fake_set_time(2026, 12, 7, MON, 12, 0, 0);
+    sb_core_init();
+    sb_core_net_state(true);
+    config_message("{\"id\":\"a1\",\"time\":\"06:45\",\"days\":31}");
+    sb_core_tick();
+    CHECK_STR(fake_last_sent(), "{\"type\":\"status\",\"battery\":80,\"charging\":false}");
+    CHECK_STR(sb_core_view()->status, "");
+    const int sent = FAKE.sent_count;
+    FAKE.battery = 78; /* small changes are not reported */
+    fake_advance_ms(SB_BATTERY_CHECK_MS);
+    sb_core_tick();
+    CHECK(FAKE.sent_count == sent);
+    FAKE.battery = 12;
+    fake_advance_ms(SB_BATTERY_CHECK_MS);
+    sb_core_tick();
+    CHECK_STR(fake_last_sent(), "{\"type\":\"status\",\"battery\":12,\"charging\":false}");
+    CHECK_STR(sb_core_view()->status, "Akku fast leer, bitte laden");
+    FAKE.charging = true;
+    fake_advance_ms(SB_BATTERY_CHECK_MS);
+    sb_core_tick();
+    CHECK_STR(fake_last_sent(), "{\"type\":\"status\",\"battery\":12,\"charging\":true}");
+    CHECK_STR(sb_core_view()->status, "");
+    sb_core_net_state(false);
+    sb_core_tick();
+    CHECK_STR(sb_core_view()->status, "Offline");
+}
+
 int main(void) {
     RUN(minute_key_counts_minutes_across_days);
     RUN(matches_respects_weekdays_and_enabled);
@@ -522,6 +636,10 @@ int main(void) {
     RUN(core_runs_installed_app_and_alarm_wins);
     RUN(core_app_errors_do_not_stop_the_clock);
     RUN(core_app_closes_when_idle_and_when_removed);
+    RUN(core_updates_only_when_safe);
+    RUN(core_dims_at_night_and_lights_up_for_alarms);
+    RUN(core_night_can_be_switched_off);
+    RUN(core_reports_battery_and_warns);
     printf("\n%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }

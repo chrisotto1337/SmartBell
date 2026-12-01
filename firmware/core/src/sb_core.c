@@ -32,6 +32,14 @@ static struct {
     sb_app_env_t app_env;
     sb_time_t now;
     bool time_known;
+    bool ota_started;
+    /* night mode and battery */
+    uint64_t wake_until;
+    int brightness;
+    int battery, battery_sent;
+    bool charging, charging_sent;
+    uint64_t battery_checked;
+    bool battery_checked_once, battery_due;
 } S;
 
 static void app_key(char *out, size_t len, const char *prefix, const char *id) {
@@ -85,11 +93,13 @@ static void load_config(void) {
     memset(&S.config, 0, sizeof(S.config));
     S.config.locale = sb_hal_default_locale();
     sb_theme_default(&S.config.theme);
+    sb_night_default(&S.config);
     if (sb_hal_storage_read(KEY_CONFIG, json, sizeof(json)) && !sb_config_parse(json, &S.config)) {
         sb_hal_log("stored config is broken, ignoring it");
         memset(&S.config, 0, sizeof(S.config));
         S.config.locale = sb_hal_default_locale();
         sb_theme_default(&S.config.theme);
+        sb_night_default(&S.config);
     }
 }
 
@@ -157,7 +167,10 @@ void sb_core_dismiss(void) {
 
 void sb_core_net_state(bool connected) {
     S.online = connected;
-    if (connected) send_hello();
+    if (connected) {
+        send_hello();
+        S.battery_due = true; /* report the battery again after hello */
+    }
 }
 
 static void apply_config(const cJSON *config) {
@@ -224,7 +237,7 @@ void sb_core_net_message(const char *json) {
 /* ---- View */
 
 static void format_hhmm(char *out, size_t len, int hour, int minute) {
-    snprintf(out, len, "%02d:%02d", hour, minute);
+    snprintf(out, len, "%02d:%02d", (hour % 24 + 24) % 24, (minute % 60 + 60) % 60);
 }
 
 static void build_view(const sb_time_t *now, bool time_known) {
@@ -298,6 +311,18 @@ static void build_view(const sb_time_t *now, bool time_known) {
     }
     snprintf(v->app_error, sizeof(v->app_error), "%s", S.app_error);
 
+    v->night = S.brightness < 100 && S.ringer.state != SB_RINGER_RINGING;
+    v->brightness = S.brightness;
+    v->battery = S.battery;
+    v->charging = S.charging;
+    if (S.battery >= 0 && S.battery <= SB_BATTERY_LOW && !S.charging) {
+        snprintf(v->status, sizeof(v->status), "%s", sb_text(loc, SB_TXT_BATTERY_LOW));
+    } else if (!S.online) {
+        snprintf(v->status, sizeof(v->status), "%s", sb_text(loc, SB_TXT_OFFLINE));
+    } else {
+        v->status[0] = '\0';
+    }
+
     if (S.ringer.state == SB_RINGER_RINGING) {
         v->mode = SB_MODE_RINGING;
     } else if (S.ui == UI_APP) {
@@ -319,6 +344,9 @@ void sb_core_init(void) {
     memset(&S, 0, sizeof(S));
     S.draw = draw;
     sb_ringer_init(&S.ringer);
+    S.battery = -1;
+    S.battery_sent = -100;
+    S.brightness = -1;
     load_identity();
     load_config();
     sb_core_tick();
@@ -332,7 +360,66 @@ static const sb_app_env_t *app_env(void) {
 }
 
 static void app_failed(const char *err) {
-    snprintf(S.app_error, sizeof(S.app_error), "%s %s", sb_text(S.config.locale, SB_TXT_APP_ERROR), err);
+    snprintf(S.app_error, sizeof(S.app_error), "%.40s %.110s", sb_text(S.config.locale, SB_TXT_APP_ERROR), err);
+}
+
+/** A newer firmware is installed when nothing is ringing and no alarm is due soon. */
+static void maybe_update(void) {
+    if (S.ota_started || !S.online || S.config.firmware_url[0] == '\0') return;
+    if (strcmp(S.config.firmware_version, SB_FIRMWARE_VERSION) == 0) return;
+    if (S.ringer.state != SB_RINGER_IDLE || S.ui != UI_CLOCK) return;
+    int minutes = 0;
+    if (S.time_known && sb_alarm_next(S.config.alarms, S.config.alarm_count, &S.now, &minutes) >= 0 &&
+        minutes < SB_OTA_ALARM_GAP_MIN) {
+        return;
+    }
+    S.ota_started = true;
+    sb_hal_log("starting firmware update");
+    sb_hal_ota_start(S.config.firmware_url);
+}
+
+/** True between night.from and night.to, also across midnight. */
+static bool is_night(void) {
+    if (!S.config.night.enabled || !S.time_known || S.config.night.from == S.config.night.to) return false;
+    const int m = S.now.hour * 60 + S.now.minute;
+    const int from = S.config.night.from, to = S.config.night.to;
+    return from < to ? (m >= from && m < to) : (m >= from || m < to);
+}
+
+/** Full brightness by day, while ringing and shortly after a touch; dim at night. */
+static void update_brightness(uint64_t now_ms) {
+    int b = 100;
+    if (is_night() && S.ringer.state != SB_RINGER_RINGING && now_ms >= S.wake_until) b = S.config.night.brightness;
+    if (b != S.brightness) {
+        S.brightness = b;
+        sb_hal_display_brightness(b);
+    }
+}
+
+void sb_core_touch(void) {
+    S.wake_until = sb_hal_millis() + SB_WAKE_MS;
+}
+
+static void check_battery(uint64_t now_ms) {
+    const bool report_now = S.battery_due && S.online && S.config.paired;
+    if (!report_now && S.battery_checked_once && now_ms - S.battery_checked < SB_BATTERY_CHECK_MS) return;
+    S.battery_checked = now_ms;
+    S.battery_checked_once = true;
+    int percent = -1;
+    bool charging = false;
+    if (!sb_hal_battery(&percent, &charging)) return;
+    S.battery = percent < 0 ? 0 : percent > 100 ? 100 : percent;
+    S.charging = charging;
+    const int diff = S.battery > S.battery_sent ? S.battery - S.battery_sent : S.battery_sent - S.battery;
+    if (S.online && S.config.paired && (report_now || diff >= 5 || S.charging != S.charging_sent)) {
+        char msg[80];
+        snprintf(msg, sizeof(msg), "{\"type\":\"status\",\"battery\":%d,\"charging\":%s}", S.battery,
+                 S.charging ? "true" : "false");
+        sb_hal_net_send(msg);
+        S.battery_sent = S.battery;
+        S.charging_sent = S.charging;
+        S.battery_due = false;
+    }
 }
 
 static void run_apps(uint64_t now_ms) {
@@ -352,6 +439,9 @@ void sb_core_tick(void) {
     const uint64_t now_ms = sb_hal_millis();
     handle_ring_event(sb_ringer_tick(&S.ringer, S.config.alarms, S.config.alarm_count, &S.now, S.time_known, now_ms));
     run_apps(now_ms);
+    maybe_update();
+    update_brightness(now_ms);
+    check_battery(now_ms);
     build_view(&S.now, S.time_known);
 }
 

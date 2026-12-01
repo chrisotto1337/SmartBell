@@ -10,6 +10,7 @@ import {
   notifyDevice,
   SOUNDS,
   type AlarmRow,
+  nightJson,
   type DeviceRow,
 } from "../devices";
 import type { AppEnv } from "../env";
@@ -52,7 +53,21 @@ async function deviceJson(c: Context<AppEnv>, d: DeviceRow, owner: MemberRow) {
     online: await isOnline(c.env, d.id),
     skin: skin && visibleTo(skin, owner) ? { id: skin.id, name: nameFor(skin, owner) } : null,
     apps: (await deviceApps(c.env.DB, d.id, owner)).map((a) => ({ id: a.id, name: a.name })),
+    night: nightJson(d),
+    battery: d.battery === null ? null : { percent: d.battery, charging: d.charging === 1, at: d.battery_at },
   };
+}
+
+/** Night mode from the app, or null if it is not valid. */
+function parseNight(v: unknown): { enabled: boolean; from: string; to: string; brightness: number } | null {
+  if (!v || typeof v !== "object") return null;
+  const n = v as Record<string, unknown>;
+  if (typeof n.enabled !== "boolean") return null;
+  if (typeof n.from !== "string" || !TIME.test(n.from) || typeof n.to !== "string" || !TIME.test(n.to)) return null;
+  if (typeof n.brightness !== "number" || !Number.isInteger(n.brightness) || n.brightness < 5 || n.brightness > 100) {
+    return null;
+  }
+  return { enabled: n.enabled, from: n.from, to: n.to, brightness: n.brightness };
 }
 
 function utf8Length(s: string): number {
@@ -150,8 +165,12 @@ devices.get("/:id", async (c) => {
 devices.patch("/:id", async (c) => {
   const found = await loadDevice(c, c.req.param("id"));
   if (!found) return c.json({ error: "not_found" }, 404);
-  const body = await readJson<{ name?: unknown; skinId?: unknown }>(c);
-  if (!body || (body.name === undefined && body.skinId === undefined)) return c.json({ error: "invalid_input" }, 400);
+  const body = await readJson<{ name?: unknown; skinId?: unknown; night?: unknown }>(c);
+  if (!body || (body.name === undefined && body.skinId === undefined && body.night === undefined)) {
+    return c.json({ error: "invalid_input" }, 400);
+  }
+  const night = body.night === undefined ? undefined : parseNight(body.night);
+  if (night === null) return c.json({ error: "invalid_input" }, 400);
   if (body.name !== undefined) {
     if (!isValidName(body.name)) return c.json({ error: "invalid_input" }, 400);
     await c.env.DB.prepare("UPDATE devices SET name = ? WHERE id = ?").bind(body.name.trim(), found.device.id).run();
@@ -164,6 +183,14 @@ devices.patch("/:id", async (c) => {
       if (!skin || !visibleTo(skin, found.owner)) return c.json({ error: "not_found" }, 404);
     }
     await c.env.DB.prepare("UPDATE devices SET skin_id = ? WHERE id = ?").bind(body.skinId, found.device.id).run();
+    await configChanged(c.env, found.device.id);
+  }
+  if (night) {
+    await c.env.DB.prepare(
+      "UPDATE devices SET night_enabled = ?, night_from = ?, night_to = ?, night_brightness = ? WHERE id = ?",
+    )
+      .bind(night.enabled ? 1 : 0, night.from, night.to, night.brightness, found.device.id)
+      .run();
     await configChanged(c.env, found.device.id);
   }
   return c.json({ ok: true });

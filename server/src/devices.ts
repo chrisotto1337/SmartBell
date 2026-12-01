@@ -15,6 +15,13 @@ export interface DeviceRow {
   paired_at: number;
   last_seen_at: number | null;
   skin_id: string | null;
+  night_enabled: number;
+  night_from: string;
+  night_to: string;
+  night_brightness: number;
+  battery: number | null;
+  charging: number | null;
+  battery_at: number | null;
 }
 
 export interface AlarmRow {
@@ -67,8 +74,13 @@ export async function deviceConfig(db: D1Database, device: DeviceRow) {
       label: a.label,
     })),
     ...(skin ? { skin } : {}),
+    night: nightJson(device),
     apps: apps.map((a) => ({ id: a.id, name: a.name, version: a.version })),
   };
+}
+
+export function nightJson(d: DeviceRow) {
+  return { enabled: d.night_enabled === 1, from: d.night_from, to: d.night_to, brightness: d.night_brightness };
 }
 
 /** Marks the config as changed and tells the device right away if it is online. */

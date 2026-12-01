@@ -148,6 +148,11 @@ const env = {
     if (socket?.readyState === WebSocket.OPEN) socket.send(readString(ptr));
   },
   js_locale: () => (de ? 0 : 1),
+  // A screen at 15 percent is still readable on an AMOLED in the dark; on a monitor
+  // it would be black, so the simulator dims less. The preview always stays bright.
+  js_brightness: (percent: number) => {
+    canvas.style.filter = preview || percent >= 100 ? "" : `brightness(${Math.max(0.35, percent / 100).toFixed(2)})`;
+  },
   js_log: (ptr: number) => console.info("[smartbell]", readString(ptr)),
   js_flush: (x1: number, y1: number, x2: number, y2: number, fb: number, stride: number) => {
     const w = x2 - x1 + 1;

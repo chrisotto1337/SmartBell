@@ -49,6 +49,15 @@ export interface Device {
   online: boolean;
   skin: { id: string; name: string } | null;
   apps: { id: string; name: string }[];
+  night: Night;
+  battery: { percent: number; charging: boolean; at: number } | null;
+}
+
+export interface Night {
+  enabled: boolean;
+  from: string;
+  to: string;
+  brightness: number;
 }
 
 export interface ScriptApp {
@@ -202,6 +211,7 @@ export const api = {
     call<{ device: Device }>("POST", "/devices/pair", { code, name, ...(memberId ? { memberId } : {}) }),
   device: (id: string) => call<{ device: Device; alarms: Alarm[] }>("GET", `/devices/${id}`),
   renameDevice: (id: string, name: string) => call("PATCH", `/devices/${id}`, { name }),
+  setNight: (id: string, night: Night) => call("PATCH", `/devices/${id}`, { night }),
   setDeviceSkin: (id: string, skinId: string | null) => call("PATCH", `/devices/${id}`, { skinId }),
 
   skins: () => call<{ mine: Skin[]; family: Skin[]; gallery: Skin[] }>("GET", "/skins"),
