@@ -8,7 +8,7 @@ Every SmartBell has a round touch display and belongs to one kid. They set it up
 
 ## Status
 
-Milestones 1 to 3 are built: families, login with Face ID, connecting a clock with a code, alarms set in the app, and skins that kids design and share. The device firmware core already runs, in a browser simulator at `/sim/`, until the hardware arrives. Script apps are next.
+Milestones 1 to 4 are built: families, login with Face ID, connecting a clock with a code, alarms set in the app, skins and script apps that kids build and share. The device firmware core already runs, in a browser simulator at `/sim/`, until the hardware arrives.
 
 ## Documentation
 
@@ -16,6 +16,7 @@ Milestones 1 to 3 are built: families, login with Face ID, connecting a clock wi
 - [Roadmap](docs/ROADMAP.md)
 - [Setup: GitHub and Cloudflare](docs/SETUP.md)
 - [Skins](docs/SKINS.md)
+- [Script apps](docs/APPS.md)
 
 ## Hardware
 

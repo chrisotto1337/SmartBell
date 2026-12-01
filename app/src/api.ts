@@ -48,6 +48,33 @@ export interface Device {
   lastSeenAt: number | null;
   online: boolean;
   skin: { id: string; name: string } | null;
+  apps: { id: string; name: string }[];
+}
+
+export interface ScriptApp {
+  id: string;
+  name: string;
+  description: string;
+  code: string;
+  author: string;
+  mine: boolean;
+  canEdit: boolean;
+  canApprove: boolean;
+  installable: boolean;
+  visibility?: Visibility;
+  familyStatus?: "pending" | "approved";
+  review?: Review;
+  approvedCode?: string | null;
+  updatedAt: number;
+}
+
+export interface PendingApp {
+  id: string;
+  name: string;
+  description: string;
+  code: string;
+  author: string;
+  family: string;
 }
 
 export type Visibility = "private" | "family" | "public";
@@ -184,6 +211,17 @@ export const api = {
   updateSkin: (id: string, changes: { name?: string; theme?: Theme; visibility?: Visibility }) =>
     call<{ skin: Skin }>("PATCH", `/skins/${id}`, changes),
   deleteSkin: (id: string) => call("DELETE", `/skins/${id}`),
+  apps: () => call<{ mine: ScriptApp[]; family: ScriptApp[]; gallery: ScriptApp[] }>("GET", "/apps"),
+  app: (id: string) => call<{ app: ScriptApp }>("GET", `/apps/${id}`),
+  createApp: (input: { name: string; description: string; code: string; visibility: Visibility }) =>
+    call<{ app: ScriptApp }>("POST", "/apps", input),
+  updateApp: (id: string, changes: Partial<{ name: string; description: string; code: string; visibility: Visibility }>) =>
+    call<{ app: ScriptApp }>("PATCH", `/apps/${id}`, changes),
+  approveApp: (id: string) => call("POST", `/apps/${id}/approve`, {}),
+  deleteApp: (id: string) => call("DELETE", `/apps/${id}`),
+  setDeviceApps: (deviceId: string, appIds: string[]) => call("PUT", `/devices/${deviceId}/apps`, { appIds }),
+  pendingPublicApps: () => call<{ apps: PendingApp[] }>("GET", "/admin/apps"),
+  reviewApp: (id: string, decision: "approve" | "reject") => call("POST", `/admin/apps/${id}`, { decision }),
   pendingSkins: () => call<{ skins: PendingSkin[] }>("GET", "/admin/skins"),
   reviewSkin: (id: string, decision: "approve" | "reject") => call("POST", `/admin/skins/${id}`, { decision }),
   unpair: (id: string) => call("DELETE", `/devices/${id}`),

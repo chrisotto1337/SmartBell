@@ -21,7 +21,7 @@ Skin format for round and rectangular displays, private and public skins, sharin
 
 **Done when:** a member creates a skin, uses it on their simulator and, after maintainer approval, another member can install it.
 
-### M4 Script apps
+### M4 Script apps (built)
 Script runtime in a sandbox, core API, permissions, rules for Claude in kid sessions, approval by the family admin. Decide the script language.
 
 **Done when:** a kid builds a small app together with Claude, without writing code themselves, and it runs on their simulator after approval.

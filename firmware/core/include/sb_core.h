@@ -15,6 +15,8 @@ typedef enum {
     SB_MODE_PAIRING,    /* showing the pairing code */
     SB_MODE_CLOCK,      /* normal clock face */
     SB_MODE_RINGING,    /* an alarm is ringing */
+    SB_MODE_LAUNCHER,   /* list of installed apps */
+    SB_MODE_APP,        /* an app is on screen (or its error) */
 } sb_mode_t;
 
 /** Everything the screen shows, as ready-made text. */
@@ -32,6 +34,9 @@ typedef struct {
     char owner[SB_NICK_LEN];
     char ring_title[SB_LABEL_LEN]; /* label of the ringing alarm, or a default */
     sb_theme_t theme;              /* the owner's skin, or the default look */
+    int app_count;
+    char app_names[SB_MAX_APPS][SB_APP_NAME_LEN];
+    char app_error[160];           /* set when the open app broke */
 } sb_view_t;
 
 /** Loads identity and stored alarms. Call once at boot, before anything else. */
@@ -47,6 +52,22 @@ void sb_core_net_message(const char *json);
 /** Actions from the UI. */
 void sb_core_snooze(void);
 void sb_core_dismiss(void);
+
+/* ---- Script apps (see sb_app.h) */
+#include "sb_app.h"
+
+/** The UI provides the drawing functions for apps. */
+void sb_core_set_drawer(const sb_draw_t *draw);
+void sb_core_open_launcher(void);
+void sb_core_open_app(int index);
+void sb_core_close_app(void); /* back to the clock */
+void sb_core_app_tap(int x, int y);
+/** Runs code straight away without storing it (skin and app editor preview). */
+void sb_core_preview_app(const char *code);
+
+/** Apps close after this much time without a tap: a bedside clock should show the time. */
+#define SB_APP_IDLE_MS (3u * 60u * 1000u)
+#define SB_APP_TICK_MS 250u
 
 const sb_view_t *sb_core_view(void);
 

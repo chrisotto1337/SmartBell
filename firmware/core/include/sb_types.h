@@ -10,6 +10,8 @@
 #define SB_ID_LEN 40
 #define SB_SOUND_LEN 16
 #define SB_LABEL_LEN 48
+#define SB_MAX_APPS 4
+#define SB_APP_NAME_LEN 64
 #define SB_NICK_LEN 100 /* 24 characters, up to 4 bytes each in UTF-8 */
 
 /** Local wall-clock time, already converted to the device's time zone. */
@@ -79,4 +81,10 @@ typedef struct {
     int alarm_count;
     sb_alarm_t alarms[SB_MAX_ALARMS];
     sb_theme_t theme;
+    int app_count;
+    struct {
+        char id[SB_ID_LEN];
+        char name[SB_APP_NAME_LEN];
+        int64_t version;
+    } apps[SB_MAX_APPS];
 } sb_config_t;

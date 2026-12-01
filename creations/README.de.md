@@ -8,6 +8,7 @@ Skins (und später Skript-Apps), die Kinder gemeinsam mit Claude bauen. Ein Ordn
 creations/
   <spitzname>/
     skins/<skin-name>.json
+    apps/<app-name>.lua   siehe docs/APPS.de.md
     ideas.md          Ideen, für die ein Erwachsener gebraucht wird (Plugins)
 ```
 

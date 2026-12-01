@@ -6,7 +6,7 @@
 
 fake_hal_t FAKE;
 
-void fake_reset(void) { memset(&FAKE, 0, sizeof(FAKE)); FAKE.time_known = true; }
+void fake_reset(void) { memset(&FAKE, 0, sizeof(FAKE)); FAKE.time_known = true; FAKE_DRAWN[0] = 0; }
 
 void fake_set_time(int y, int mo, int d, int wday, int h, int mi, int s) {
     FAKE.now = (sb_time_t){y, mo, d, wday, h, mi, s};
@@ -55,3 +55,16 @@ void sb_hal_net_send(const char *json) { snprintf(FAKE.sent[FAKE.sent_count++ % 
 sb_locale_t sb_hal_default_locale(void) { return SB_LOCALE_DE; }
 const char *sb_hal_capabilities_json(void) { return "{\"board\":\"host-test\"}"; }
 void sb_hal_log(const char *message) { (void)message; }
+
+char FAKE_DRAWN[8192];
+static void d_add(const char *s) { strncat(FAKE_DRAWN, s, sizeof(FAKE_DRAWN) - strlen(FAKE_DRAWN) - 1); }
+static void d_begin(void) {}
+static void d_end(void) {}
+static void d_clear(uint32_t c) { char b[32]; snprintf(b, sizeof b, "clear(%06x);", (unsigned)c); d_add(b); }
+static void d_text(const char *t, int x, int y, sb_text_size_t s, uint32_t c, sb_align_t a) {
+    char b[300]; snprintf(b, sizeof b, "text(%s,%d,%d,%d,%06x,%d);", t, x, y, (int)s, (unsigned)c, (int)a); d_add(b);
+}
+static void d_circle(int x, int y, int r, uint32_t c, bool f) { char b[64]; snprintf(b, sizeof b, "circle(%d,%d,%d,%06x,%d);", x, y, r, (unsigned)c, f); d_add(b); }
+static void d_rect(int x, int y, int w, int h, uint32_t c, int r) { char b[64]; snprintf(b, sizeof b, "rect(%d,%d,%d,%d,%06x,%d);", x, y, w, h, (unsigned)c, r); d_add(b); }
+static void d_line(int x1, int y1, int x2, int y2, uint32_t c, int w) { char b[64]; snprintf(b, sizeof b, "line(%d,%d,%d,%d,%06x,%d);", x1, y1, x2, y2, (unsigned)c, w); d_add(b); }
+const sb_draw_t FAKE_DRAW = {d_begin, d_end, d_clear, d_text, d_circle, d_rect, d_line};

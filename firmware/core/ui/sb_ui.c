@@ -30,6 +30,10 @@ static struct {
     lv_obj_t *seconds, *sun, *owner, *time, *date, *next, *offline;
     lv_obj_t *ring_title, *ring_time, *snooze_btn, *snooze_label, *stop_btn, *stop_label;
     lv_obj_t *pattern;
+    lv_obj_t *launcher, *launcher_title, *launcher_btns[SB_MAX_APPS], *launcher_labels[SB_MAX_APPS], *launcher_back,
+        *launcher_back_label;
+    lv_obj_t *app, *canvas, *app_close, *app_error;
+    lv_layer_t layer;
     lv_color_t breathe_from, breathe_to;
     sb_view_t last;
     bool first;
@@ -89,6 +93,145 @@ static lv_obj_t *pill(lv_obj_t *parent, uint32_t bg, uint32_t fg, lv_event_cb_t 
 /* The ringing screen breathes between two warm tones. */
 static void breathe(void *obj, int32_t v) {
     lv_obj_set_style_bg_color(obj, lv_color_mix(U.breathe_to, U.breathe_from, (uint8_t)v), 0);
+}
+
+/* ---- Script apps: the drawer and the screens around it */
+
+static const lv_font_t *app_font(sb_text_size_t size) {
+    switch (size) {
+    case SB_TEXT_SMALL: return &sb_font_small;
+    case SB_TEXT_TITLE: return &sb_font_title;
+    case SB_TEXT_BIG: return &sb_font_code;
+    default: return &sb_font_text;
+    }
+}
+
+static void d_begin(void) { lv_canvas_init_layer(U.canvas, &U.layer); }
+static void d_end(void) { lv_canvas_finish_layer(U.canvas, &U.layer); }
+
+static void d_rect(int x, int y, int w, int h, uint32_t color, int radius) {
+    lv_draw_rect_dsc_t dsc;
+    lv_draw_rect_dsc_init(&dsc);
+    dsc.bg_color = lv_color_hex(color);
+    dsc.radius = radius;
+    lv_area_t a = {x, y, x + w - 1, y + h - 1};
+    lv_draw_rect(&U.layer, &dsc, &a);
+}
+
+static void d_clear(uint32_t color) { d_rect(0, 0, 466, 466, color, 0); }
+
+static void d_circle(int x, int y, int r, uint32_t color, bool filled) {
+    lv_draw_rect_dsc_t dsc;
+    lv_draw_rect_dsc_init(&dsc);
+    dsc.radius = LV_RADIUS_CIRCLE;
+    if (filled) {
+        dsc.bg_color = lv_color_hex(color);
+    } else {
+        dsc.bg_opa = LV_OPA_TRANSP;
+        dsc.border_color = lv_color_hex(color);
+        dsc.border_width = 4;
+        dsc.border_opa = LV_OPA_COVER;
+    }
+    lv_area_t a = {x - r, y - r, x + r, y + r};
+    lv_draw_rect(&U.layer, &dsc, &a);
+}
+
+static void d_line(int x1, int y1, int x2, int y2, uint32_t color, int width) {
+    lv_draw_line_dsc_t dsc;
+    lv_draw_line_dsc_init(&dsc);
+    dsc.color = lv_color_hex(color);
+    dsc.width = width;
+    dsc.round_start = dsc.round_end = 1;
+    dsc.p1.x = x1;
+    dsc.p1.y = y1;
+    dsc.p2.x = x2;
+    dsc.p2.y = y2;
+    lv_draw_line(&U.layer, &dsc);
+}
+
+/** y is the middle of the line, x depends on the alignment. */
+static void d_text(const char *text, int x, int y, sb_text_size_t size, uint32_t color, sb_align_t align) {
+    lv_draw_label_dsc_t dsc;
+    lv_draw_label_dsc_init(&dsc);
+    dsc.font = app_font(size);
+    dsc.color = lv_color_hex(color);
+    dsc.text = text;
+    dsc.text_local = 1;
+    const int32_t h = lv_font_get_line_height(dsc.font);
+    lv_area_t a = {x - 466, y - h / 2, x + 466, y + h / 2};
+    if (align == SB_ALIGN_LEFT) {
+        a.x1 = x;
+        dsc.align = LV_TEXT_ALIGN_LEFT;
+    } else if (align == SB_ALIGN_RIGHT) {
+        a.x2 = x;
+        dsc.align = LV_TEXT_ALIGN_RIGHT;
+    } else {
+        dsc.align = LV_TEXT_ALIGN_CENTER;
+    }
+    lv_draw_label(&U.layer, &dsc, &a);
+}
+
+static const sb_draw_t DRAWER = {d_begin, d_end, d_clear, d_text, d_circle, d_rect, d_line};
+
+static void on_clock_tap(lv_event_t *e) {
+    (void)e;
+    if (sb_core_view()->app_count > 0) sb_core_open_launcher();
+}
+
+static void on_launch(lv_event_t *e) {
+    sb_core_open_app((int)(intptr_t)lv_event_get_user_data(e));
+}
+
+static void on_back(lv_event_t *e) {
+    (void)e;
+    sb_core_close_app();
+}
+
+static void on_app_press(lv_event_t *e) {
+    (void)e;
+    lv_point_t p;
+    lv_indev_get_point(lv_indev_active(), &p);
+    sb_core_app_tap(p.x, p.y);
+}
+
+static void build_app_screens(lv_obj_t *scr) {
+    U.launcher = layer(scr, C_NIGHT);
+    U.launcher_title = text(U.launcher, &sb_font_title, C_PAPER, LV_ALIGN_TOP_MID, 62);
+    for (int i = 0; i < SB_MAX_APPS; i++) {
+        U.launcher_btns[i] = pill(U.launcher, C_RAISED, C_PAPER, on_launch, &U.launcher_labels[i]);
+        lv_obj_set_size(U.launcher_btns[i], 300, 62);
+        lv_obj_set_style_text_font(U.launcher_labels[i], &sb_font_text, 0);
+        lv_obj_remove_event_cb(U.launcher_btns[i], on_launch);
+        lv_obj_add_event_cb(U.launcher_btns[i], on_launch, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+        lv_obj_align(U.launcher_btns[i], LV_ALIGN_TOP_MID, 0, 120 + i * 74);
+    }
+    U.launcher_back = pill(U.launcher, C_NIGHT, C_MIST, on_back, &U.launcher_back_label);
+    lv_obj_set_size(U.launcher_back, 160, 52);
+    lv_obj_set_style_text_font(U.launcher_back_label, &sb_font_small, 0);
+    lv_obj_align(U.launcher_back, LV_ALIGN_BOTTOM_MID, 0, -36);
+
+    U.app = layer(scr, C_NIGHT);
+    U.canvas = lv_canvas_create(U.app);
+    lv_draw_buf_t *buf = lv_draw_buf_create(466, 466, LV_COLOR_FORMAT_NATIVE, LV_STRIDE_AUTO);
+    lv_canvas_set_draw_buf(U.canvas, buf);
+    lv_canvas_fill_bg(U.canvas, lv_color_hex(C_NIGHT), LV_OPA_COVER);
+    lv_obj_center(U.canvas);
+    lv_obj_set_clickable(U.canvas, true);
+    lv_obj_add_event_cb(U.canvas, on_app_press, LV_EVENT_PRESSED, NULL);
+    U.app_error = text(U.app, &sb_font_small, C_PAPER, LV_ALIGN_CENTER, 0);
+    wrap(U.app_error, 330);
+    lv_obj_set_style_bg_color(U.app_error, lv_color_hex(C_RAISED), 0);
+    lv_obj_set_style_bg_opa(U.app_error, LV_OPA_COVER, 0);
+    lv_obj_set_style_pad_all(U.app_error, 18, 0);
+    lv_obj_set_style_radius(U.app_error, 18, 0);
+    lv_obj_t *close_label;
+    U.app_close = pill(U.app, C_RAISED, C_PAPER, on_back, &close_label);
+    lv_obj_set_size(U.app_close, 52, 52);
+    lv_label_set_text(close_label, "\xC3\x97"); /* × */
+    lv_obj_align(U.app_close, LV_ALIGN_TOP_MID, 0, 14);
+    lv_obj_set_style_bg_opa(U.app_close, LV_OPA_70, 0);
+
+    sb_core_set_drawer(&DRAWER);
 }
 
 void sb_ui_init(void) {
@@ -179,6 +322,10 @@ void sb_ui_init(void) {
     lv_anim_set_playback_duration(&a, 900);
     lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
     lv_anim_start(&a);
+
+    lv_obj_set_clickable(U.clock, true);
+    lv_obj_add_event_cb(U.clock, on_clock_tap, LV_EVENT_CLICKED, NULL);
+    build_app_screens(scr);
 }
 
 static void set_text(lv_obj_t *label, const char *now, const char *before, bool force) {
@@ -274,6 +421,8 @@ static void draw_pattern(const sb_theme_t *t) {
 static void apply_theme(const sb_theme_t *t) {
     const lv_font_t *time_font = t->time_style == SB_TIME_BOLD ? &sb_font_time_bold : &sb_font_time;
     lv_obj_set_style_bg_color(U.clock, col(t, SB_COLOR_BACKGROUND), 0);
+    lv_obj_set_style_bg_color(U.launcher, col(t, SB_COLOR_BACKGROUND), 0);
+    lv_obj_set_style_text_color(U.launcher_title, col(t, SB_COLOR_TIME), 0);
     lv_obj_set_style_text_color(U.time, col(t, SB_COLOR_TIME), 0);
     lv_obj_set_style_text_font(U.time, time_font, 0);
     lv_obj_set_style_text_color(U.date, col(t, SB_COLOR_TEXT), 0);
@@ -310,6 +459,24 @@ void sb_ui_render(const sb_view_t *v) {
     show(U.pairing, v->mode == SB_MODE_PAIRING);
     show(U.clock, v->mode == SB_MODE_CLOCK);
     show(U.ringing, v->mode == SB_MODE_RINGING);
+    show(U.launcher, v->mode == SB_MODE_LAUNCHER);
+    show(U.app, v->mode == SB_MODE_APP);
+    if (f || v->app_count != o->app_count || memcmp(v->app_names, o->app_names, sizeof(v->app_names)) != 0) {
+        for (int i = 0; i < SB_MAX_APPS; i++) {
+            lv_obj_set_hidden(U.launcher_btns[i], i >= v->app_count);
+            if (i < v->app_count) lv_label_set_text(U.launcher_labels[i], v->app_names[i]);
+        }
+    }
+    if (f) {
+        lv_label_set_text(U.launcher_title, sb_text(v->locale, SB_TXT_APPS));
+        lv_label_set_text(U.launcher_back_label, sb_text(v->locale, SB_TXT_CLOCK));
+    }
+    if (f || strcmp(v->app_error, o->app_error) != 0) {
+        lv_label_set_text(U.app_error, v->app_error);
+        lv_obj_set_hidden(U.app_error, v->app_error[0] == '\0');
+        lv_obj_set_hidden(U.canvas, v->app_error[0] != '\0');
+    }
+
 
     if (f) {
         lv_label_set_text(U.connecting_label, sb_text(v->locale, SB_TXT_CONNECTING));

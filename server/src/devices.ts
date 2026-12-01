@@ -1,5 +1,6 @@
 import { getMember } from "./db";
 import type { Bindings } from "./env";
+import { deviceApps } from "./apps";
 import { deviceSkin } from "./skins";
 import { now } from "./util";
 
@@ -51,6 +52,7 @@ export async function deviceConfig(db: D1Database, device: DeviceRow) {
   const owner = await getMember(db, device.member_id);
   const alarms = await listAlarms(db, device.id);
   const skin = owner ? await deviceSkin(db, device.skin_id, owner, device.capabilities) : undefined;
+  const apps = owner ? await deviceApps(db, device.id, owner) : [];
   return {
     owner: owner?.nickname ?? "",
     locale: owner?.locale === "en" ? "en" : "de",
@@ -65,6 +67,7 @@ export async function deviceConfig(db: D1Database, device: DeviceRow) {
       label: a.label,
     })),
     ...(skin ? { skin } : {}),
+    apps: apps.map((a) => ({ id: a.id, name: a.name, version: a.version })),
   };
 }
 
