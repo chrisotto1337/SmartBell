@@ -225,7 +225,7 @@ void sb_core_net_message(const char *json) {
 /* ---- View */
 
 static void format_hhmm(char *out, size_t len, int hour, int minute) {
-    snprintf(out, len, "%02d:%02d", hour, minute);
+    snprintf(out, len, "%02d:%02d", (hour % 24 + 24) % 24, (minute % 60 + 60) % 60);
 }
 
 static void build_view(const sb_time_t *now, bool time_known) {
