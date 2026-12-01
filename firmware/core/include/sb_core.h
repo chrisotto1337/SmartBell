@@ -8,7 +8,12 @@
 
 #include "sb_types.h"
 
-#define SB_FIRMWARE_VERSION "0.2.0"
+#ifndef SB_FIRMWARE_VERSION
+#define SB_FIRMWARE_VERSION "0.4.0"
+#endif
+
+/** Updates only start when the next alarm is at least this far away. */
+#define SB_OTA_ALARM_GAP_MIN 60
 
 typedef enum {
     SB_MODE_CONNECTING, /* not paired yet, waiting for the server */

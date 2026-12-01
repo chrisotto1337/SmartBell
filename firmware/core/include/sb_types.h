@@ -87,4 +87,6 @@ typedef struct {
         char name[SB_APP_NAME_LEN];
         int64_t version;
     } apps[SB_MAX_APPS];
+    char firmware_version[16]; /* offered by the server, empty if none */
+    char firmware_url[200];
 } sb_config_t;

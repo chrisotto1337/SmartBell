@@ -52,6 +52,8 @@ void sb_hal_storage_erase(const char *key) { js_storage_erase(key); }
 void sb_hal_net_send(const char *json) { js_net_send(json); }
 sb_locale_t sb_hal_default_locale(void) { return js_locale() == 1 ? SB_LOCALE_EN : SB_LOCALE_DE; }
 void sb_hal_log(const char *message) { js_log(message); }
+/* The simulator is updated with the website, not over the air. */
+void sb_hal_ota_start(const char *url) { (void)url; }
 
 const char *sb_hal_capabilities_json(void) {
     return "{\"board\":\"simulator\",\"arch\":\"wasm32\",\"display\":{\"shape\":\"round\",\"width\":466,"

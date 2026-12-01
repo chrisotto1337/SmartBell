@@ -15,6 +15,7 @@ typedef struct {
     char values[FAKE_MAX_KEYS][17000];
     char sent[FAKE_MAX_SENT][1024];
     int sent_count;
+    char ota_url[200];
 } fake_hal_t;
 
 extern fake_hal_t FAKE;

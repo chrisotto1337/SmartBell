@@ -32,6 +32,7 @@ static struct {
     sb_app_env_t app_env;
     sb_time_t now;
     bool time_known;
+    bool ota_started;
 } S;
 
 static void app_key(char *out, size_t len, const char *prefix, const char *id) {
@@ -335,6 +336,21 @@ static void app_failed(const char *err) {
     snprintf(S.app_error, sizeof(S.app_error), "%s %s", sb_text(S.config.locale, SB_TXT_APP_ERROR), err);
 }
 
+/** A newer firmware is installed when nothing is ringing and no alarm is due soon. */
+static void maybe_update(void) {
+    if (S.ota_started || !S.online || S.config.firmware_url[0] == '\0') return;
+    if (strcmp(S.config.firmware_version, SB_FIRMWARE_VERSION) == 0) return;
+    if (S.ringer.state != SB_RINGER_IDLE || S.ui != UI_CLOCK) return;
+    int minutes = 0;
+    if (S.time_known && sb_alarm_next(S.config.alarms, S.config.alarm_count, &S.now, &minutes) >= 0 &&
+        minutes < SB_OTA_ALARM_GAP_MIN) {
+        return;
+    }
+    S.ota_started = true;
+    sb_hal_log("starting firmware update");
+    sb_hal_ota_start(S.config.firmware_url);
+}
+
 static void run_apps(uint64_t now_ms) {
     /* Ringing always wins: the app closes so nothing covers the alarm. */
     if (S.ringer.state == SB_RINGER_RINGING && S.ui != UI_CLOCK) sb_core_close_app();
@@ -352,6 +368,7 @@ void sb_core_tick(void) {
     const uint64_t now_ms = sb_hal_millis();
     handle_ring_event(sb_ringer_tick(&S.ringer, S.config.alarms, S.config.alarm_count, &S.now, S.time_known, now_ms));
     run_apps(now_ms);
+    maybe_update();
     build_view(&S.now, S.time_known);
 }
 

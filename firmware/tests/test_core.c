@@ -493,6 +493,37 @@ TEST(core_app_closes_when_idle_and_when_removed) {
     CHECK(!sb_hal_storage_read("a_11112222", code, sizeof(code)));
 }
 
+TEST(core_updates_only_when_safe) {
+    fake_set_time(2026, 12, 7, MON, 6, 0, 0);
+    sb_core_init();
+    sb_core_net_state(true);
+    sb_core_net_message("{\"type\":\"config\",\"config\":{\"owner\":\"Blitz\",\"version\":1,"
+                        "\"alarms\":[{\"id\":\"a1\",\"time\":\"06:45\",\"days\":127}],"
+                        "\"firmware\":{\"version\":\"9.9.9\",\"url\":\"https://example.org/fw.bin\"}}}");
+    sb_core_tick();
+    CHECK(FAKE.ota_url[0] == '\0'); /* alarm in 45 minutes: wait */
+    fake_advance_ms(45 * 60000); /* 06:45, ringing */
+    sb_core_tick();
+    CHECK(FAKE.audio_on);
+    CHECK(FAKE.ota_url[0] == '\0');
+    sb_core_dismiss();
+    fake_advance_ms(60000);
+    sb_core_tick();
+    CHECK_STR(FAKE.ota_url, "https://example.org/fw.bin"); /* next alarm tomorrow */
+
+    /* Same version, or no https: never. */
+    FAKE.ota_url[0] = '\0';
+    sb_core_init();
+    sb_core_net_state(true);
+    sb_core_net_message("{\"type\":\"config\",\"config\":{\"alarms\":[],"
+                        "\"firmware\":{\"version\":\"" SB_FIRMWARE_VERSION "\",\"url\":\"https://x/fw.bin\"}}}");
+    sb_core_tick();
+    sb_core_net_message("{\"type\":\"config\",\"config\":{\"alarms\":[],"
+                        "\"firmware\":{\"version\":\"9.9.9\",\"url\":\"http://x/fw.bin\"}}}");
+    sb_core_tick();
+    CHECK(FAKE.ota_url[0] == '\0');
+}
+
 int main(void) {
     RUN(minute_key_counts_minutes_across_days);
     RUN(matches_respects_weekdays_and_enabled);
@@ -522,6 +553,7 @@ int main(void) {
     RUN(core_runs_installed_app_and_alarm_wins);
     RUN(core_app_errors_do_not_stop_the_clock);
     RUN(core_app_closes_when_idle_and_when_removed);
+    RUN(core_updates_only_when_safe);
     printf("\n%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }

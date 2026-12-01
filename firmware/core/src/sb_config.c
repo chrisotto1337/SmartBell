@@ -135,6 +135,14 @@ bool sb_config_parse(const char *json, sb_config_t *out) {
         if (parse_alarm(alarm, &out->alarms[out->alarm_count])) out->alarm_count++;
     }
     parse_theme(cJSON_GetObjectItemCaseSensitive(root, "skin"), &out->theme);
+    const cJSON *fw = cJSON_GetObjectItemCaseSensitive(root, "firmware");
+    const cJSON *fw_version = cJSON_GetObjectItemCaseSensitive(fw, "version");
+    const cJSON *fw_url = cJSON_GetObjectItemCaseSensitive(fw, "url");
+    if (cJSON_IsString(fw_version) && cJSON_IsString(fw_url) && strncmp(fw_url->valuestring, "https://", 8) == 0 &&
+        strlen(fw_url->valuestring) < sizeof(out->firmware_url)) {
+        copy_str(out->firmware_version, sizeof(out->firmware_version), fw_version, "");
+        copy_str(out->firmware_url, sizeof(out->firmware_url), fw_url, "");
+    }
 
     const cJSON *app;
     cJSON_ArrayForEach(app, cJSON_GetObjectItemCaseSensitive(root, "apps")) {

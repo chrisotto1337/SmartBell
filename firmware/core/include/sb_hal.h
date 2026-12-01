@@ -37,3 +37,7 @@ sb_locale_t sb_hal_default_locale(void);
 const char *sb_hal_capabilities_json(void);
 
 void sb_hal_log(const char *message);
+
+/** Downloads and installs firmware from an https URL, then restarts. The core
+ *  only calls this when no alarm is due soon. Boards without updates ignore it. */
+void sb_hal_ota_start(const char *url);

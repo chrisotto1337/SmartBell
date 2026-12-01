@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
+    tags: ["firmware-v*"]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -34,6 +35,49 @@ jobs:
         run: npm run sim
       - run: npm run build
       - run: npm test
+
+  firmware:
+    name: Firmware (Waveshare 1.43C)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./firmware/third_party/fetch.sh
+      - name: Version
+        id: version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/firmware-v* ]]; then
+            echo "version=${GITHUB_REF#refs/tags/firmware-v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=0.0.0-dev.${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build with ESP-IDF
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.4.2
+          target: esp32s3
+          path: firmware/boards/waveshare-1.43c
+          command: idf.py -DSMARTBELL_VERSION=${{ steps.version.outputs.version }} build > build.log 2>&1 || (tail -60 build.log; exit 1)
+      # Build errors as annotations, so they show up on the pull request.
+      - name: Report build errors
+        if: failure()
+        run: |
+          grep -E "error:|Error |FAILED|undefined reference" firmware/boards/waveshare-1.43c/build.log | head -45 | while IFS= read -r line; do
+            echo "::error::${line//%/%25}"
+          done
+      - name: Collect firmware
+        run: cp firmware/boards/waveshare-1.43c/build/smartbell.bin smartbell-waveshare-1.43c.bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smartbell-waveshare-1.43c
+          path: smartbell-waveshare-1.43c.bin
+      # A tag firmware-vX.Y.Z publishes a release; clocks find it and update themselves.
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/firmware-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: smartbell-waveshare-1.43c.bin
 
   deploy:
     name: Deploy to Cloudflare

@@ -55,6 +55,7 @@ void sb_hal_net_send(const char *json) { snprintf(FAKE.sent[FAKE.sent_count++ % 
 sb_locale_t sb_hal_default_locale(void) { return SB_LOCALE_DE; }
 const char *sb_hal_capabilities_json(void) { return "{\"board\":\"host-test\"}"; }
 void sb_hal_log(const char *message) { (void)message; }
+void sb_hal_ota_start(const char *url) { snprintf(FAKE.ota_url, sizeof(FAKE.ota_url), "%s", url); }
 
 char FAKE_DRAWN[8192];
 static void d_add(const char *s) { strncat(FAKE_DRAWN, s, sizeof(FAKE_DRAWN) - strlen(FAKE_DRAWN) - 1); }
