@@ -89,7 +89,7 @@ static void keep_speech(const uint8_t *data, size_t len) {
     if (speech) memcpy(speech, data + 44, speech_samples * 2);
 }
 
-static void send(void) {
+static void upload(void) {
     size_t len;
     const uint8_t *body = wav(&len);
     char url[260];
@@ -160,7 +160,7 @@ static void voice_task(void *arg) {
             audio_mic_close();
             while (state == V_RECORD && !cancelled) vTaskDelay(pdMS_TO_TICKS(10)); /* until the button is let go */
         }
-        if (state == V_SEND && !cancelled) send();
+        if (state == V_SEND && !cancelled) upload();
         if (state == V_PLAY && playing_pcm) {
             ESP_LOGI(TAG, "speaking %u samples", (unsigned)playing_samples);
             audio_play_pcm(playing_pcm, playing_samples); /* stops when an alarm starts or on cancel */

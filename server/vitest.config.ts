@@ -13,6 +13,8 @@ export default defineConfig(async () => {
     plugins: [
       cloudflareTest({
         wrangler: { configPath: "./wrangler.json" },
+        // Workers AI would need a Cloudflare account; tests replace it (setAiBackends).
+        remoteBindings: false,
         miniflare: {
           bindings: {
             TEST_MIGRATIONS: migrations,
@@ -22,6 +24,7 @@ export default defineConfig(async () => {
             SPOTIFY_CLIENT_ID: "test-client",
             SPOTIFY_CLIENT_SECRET: "test-secret",
             TOKEN_KEY: randomBytes(32).toString("base64"),
+            ANTHROPIC_API_KEY: "test-anthropic-key",
           },
         },
       }),

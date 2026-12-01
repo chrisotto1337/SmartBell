@@ -42,6 +42,10 @@
     }
   ],
   "vars": {
-    "FIRMWARE_REPO": "chrisotto1337/SmartBell"
+    "FIRMWARE_REPO": "chrisotto1337/SmartBell",
+    "AI_MODEL": "claude-haiku-5-5"
+  },
+  "ai": {
+    "binding": "AI"
   }
 }
