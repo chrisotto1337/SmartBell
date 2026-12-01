@@ -60,6 +60,10 @@ Plugins werden mit deinem eigenen Schlüssel unterschrieben, damit nur Plugins v
 
 Details: `plugins/README.de.md`.
 
+## 6. Spotify (optional)
+
+Siehe `docs/SPOTIFY.de.md`: eine Spotify-App mit Premium, dann die GitHub-Secrets `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` und `SMARTBELL_TOKEN_KEY`.
+
 ## Gut zu wissen
 
 - **Passkeys gehören zur Adresse.** Ziehst du SmartBell später auf eine eigene Domain um, braucht jeder einmal eine neue Einladung. Wenn du eine eigene Domain willst, richtest du sie am besten ein, bevor du die Kinder einlädst.

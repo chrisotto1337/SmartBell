@@ -47,8 +47,10 @@ Plugin-Lader mit `elf_loader`, Signatur in der CI, Freigabe durch den Admin, Not
 
 **Gebaut:** Plugin-Schnittstelle und sicherer Modus im Kern (Host-Tests), ELF-Loader mit Signaturprüfung auf dem Board (kompiliert in der CI), Signieren in der CI, Katalog, Freigabe pro Wecker und Status in Server und App, zwei Beispiel-Plugins (Nachtlicht, Absturz-Test). **Noch offen:** der Lauf auf dem ersten Board.
 
-### M8 Spotify
+### M8 Spotify (gebaut)
 Spotify-Konten pro Mitglied verknüpfen, mit einer Playlist wecken. Wiedergabe direkt auf dem Gerät prüfen.
+
+**Gebaut:** Spotify-Anmeldung pro Mitglied mit verschlüsselten Tokens, Playlist und Lautsprecher pro Wecker, Wiedergabe startet beim Klingeln und pausiert beim Schlummern, Fehler erscheinen in der App. Wiedergabe auf dem Wecker selbst: geht nicht ohne Spotifys Partner-SDK, siehe `docs/SPOTIFY.de.md`. **Noch offen:** eine echte Spotify-App (braucht Premium), getestet wurde gegen einen Spotify-Ersatz.
 
 ### M9 Mit der KI sprechen
 Sprachweg mit Claude, KI-Profil pro Mitglied, Schutzmaßnahmen für Minderjährige.
