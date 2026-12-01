@@ -45,6 +45,8 @@ console.log(`Using D1 database ${db.uuid}`);
 
 const config = JSON.parse(readFileSync(join(root, "wrangler.json"), "utf8"));
 config.d1_databases[0].database_id = db.uuid;
+// The plugin signing key's public half, so the server only accepts plugins the maintainer signed.
+config.vars = { ...config.vars, PLUGIN_PUBLIC_KEY: readFileSync(join(root, "..", "plugins", "public-key.txt"), "utf8").trim() };
 writeFileSync(deployConfig, JSON.stringify(config, null, 2));
 
 try {

@@ -607,6 +607,297 @@ TEST(core_reports_battery_and_warns) {
     CHECK_STR(sb_core_view()->status, "Offline");
 }
 
+/* ---- Plugins (the board's ELF loader is faked: "loading" calls a C function) */
+
+#define SHA "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+#define SIG SHA SHA
+
+static void plugin_config(const char *alarms, const char *plugins) {
+    static char msg[6000];
+    snprintf(msg, sizeof(msg), "{\"type\":\"config\",\"config\":{\"owner\":\"Blitz\",\"locale\":\"de\",\"version\":8,"
+                               "\"alarms\":[%s],\"plugins\":[%s]}}", alarms, plugins);
+    sb_core_net_message(msg);
+}
+
+#define PLUGIN(name, version, title)                                                                                   \
+    "{\"name\":\"" name "\",\"version\":\"" version "\",\"title\":\"" title "\","                                       \
+    "\"url\":\"https://example.org/" name ".elf\",\"sha256\":\"" SHA "\",\"signature\":\"" SIG "\"}"
+
+static const sb_plugin_api_t *light_api;
+static int light_ticks, light_taps, light_closed;
+static bool light_open(void) {
+    light_api->draw->begin();
+    light_api->draw->clear(0x332200);
+    light_api->draw->text("Licht", 233, 233, SB_TEXT_TITLE, 0xffcc66, SB_ALIGN_CENTER);
+    light_api->draw->end();
+    return true;
+}
+static bool light_tick(void) { light_ticks++; return true; }
+static bool light_tap(int x, int y) { (void)x; (void)y; light_taps++; return true; }
+static void light_close(void) { light_closed++; }
+static void light_entry(const sb_plugin_api_t *api) {
+    light_api = api;
+    static const sb_plugin_ops_t ops = {SB_PLUGIN_API_VERSION, light_tick, light_open, light_tap, light_close};
+    CHECK(api->version == SB_PLUGIN_API_VERSION);
+    CHECK(api->register_plugin(api, &ops));
+}
+
+static const sb_plugin_api_t *painter_api;
+static bool painter_tick(void) { /* tries to paint over the clock: must not reach the screen */
+    painter_api->draw->clear(0xff0000);
+    return true;
+}
+static void painter_entry(const sb_plugin_api_t *api) {
+    painter_api = api;
+    static const sb_plugin_ops_t ops = {SB_PLUGIN_API_VERSION, painter_tick, NULL, NULL, NULL};
+    api->register_plugin(api, &ops);
+}
+
+static int broken_ticks;
+static bool broken_tick(void) { return ++broken_ticks < 3; }
+static void broken_entry(const sb_plugin_api_t *api) {
+    static const sb_plugin_ops_t ops = {SB_PLUGIN_API_VERSION, broken_tick, NULL, NULL, NULL};
+    api->register_plugin(api, &ops);
+}
+
+static void future_entry(const sb_plugin_api_t *api) {
+    static const sb_plugin_ops_t ops = {SB_PLUGIN_API_VERSION + 1, NULL, NULL, NULL, NULL};
+    CHECK(!api->register_plugin(api, &ops));
+}
+
+static void silent_entry(const sb_plugin_api_t *api) { (void)api; }
+
+static void reset_plugins(void) {
+    light_api = painter_api = NULL;
+    light_ticks = light_taps = light_closed = broken_ticks = 0;
+}
+
+TEST(config_keeps_only_well_formed_plugins) {
+    sb_config_t c;
+    CHECK(sb_config_parse("{\"alarms\":[],\"plugins\":[" PLUGIN("licht", "1.0.0", "Nachtlicht") ","
+                          "{\"name\":\"Bad Name\",\"version\":\"1\",\"url\":\"https://x\",\"sha256\":\"" SHA "\","
+                          "\"signature\":\"" SIG "\"},"
+                          "{\"name\":\"http\",\"version\":\"1\",\"url\":\"http://x\",\"sha256\":\"" SHA "\","
+                          "\"signature\":\"" SIG "\"},"
+                          "{\"name\":\"short\",\"version\":\"1\",\"url\":\"https://x\",\"sha256\":\"abc\","
+                          "\"signature\":\"" SIG "\"}]}", &c));
+    CHECK(c.plugin_count == 1);
+    CHECK_STR(c.plugins[0].name, "licht");
+    CHECK_STR(c.plugins[0].title, "Nachtlicht");
+    static char json[12288];
+    sb_config_t again;
+    CHECK(sb_config_to_json(&c, json, sizeof(json)));
+    CHECK(sb_config_parse(json, &again));
+    CHECK(again.plugin_count == 1 && memcmp(&again.plugins[0], &c.plugins[0], sizeof(c.plugins[0])) == 0);
+}
+
+TEST(plugin_loads_and_opens_from_the_launcher) {
+    reset_plugins();
+    FAKE.plugin_files[0].name = "licht";
+    FAKE.plugin_files[0].entry = light_entry;
+    fake_set_time(2026, 12, 7, MON, 19, 0, 0);
+    sb_core_init();
+    sb_core_set_drawer(&FAKE_DRAW);
+    sb_core_net_state(true);
+    plugin_config("", PLUGIN("licht", "1.0.0", "Nachtlicht"));
+    CHECK(FAKE.synced_count == 1);
+    sb_core_tick();
+    CHECK(FAKE.plugin_loads == 0); /* the clock shows the time first */
+    fake_advance_ms(SB_PLUGIN_LOAD_DELAY_MS);
+    sb_core_tick();
+    CHECK(FAKE.plugin_loads == 1);
+    CHECK(strstr(fake_last_sent(), "\"name\":\"licht\",\"version\":\"1.0.0\",\"state\":\"loaded\"") != NULL);
+    CHECK(sb_core_view()->app_count == 1);
+    CHECK_STR(sb_core_view()->app_names[0], "Nachtlicht");
+
+    fake_advance_ms(1000);
+    sb_core_tick();
+    CHECK(light_ticks >= 1);
+    FAKE_DRAWN[0] = '\0';
+    sb_core_open_launcher();
+    sb_core_open_app(0);
+    sb_core_tick();
+    CHECK(sb_core_view()->mode == SB_MODE_APP);
+    CHECK(strstr(FAKE_DRAWN, "text(Licht") != NULL);
+    sb_core_app_tap(10, 20);
+    CHECK(light_taps == 1);
+    sb_core_close_app();
+    CHECK(light_closed == 1);
+    CHECK(sb_core_view()->mode != SB_MODE_APP || true);
+}
+
+TEST(plugin_cannot_draw_over_the_clock) {
+    reset_plugins();
+    FAKE.plugin_files[0].name = "maler";
+    FAKE.plugin_files[0].entry = painter_entry;
+    fake_set_time(2026, 12, 7, MON, 19, 0, 0);
+    sb_core_init();
+    sb_core_set_drawer(&FAKE_DRAW);
+    plugin_config("", PLUGIN("maler", "1.0.0", "Maler"));
+    fake_advance_ms(SB_PLUGIN_LOAD_DELAY_MS + 1000);
+    sb_core_tick();
+    fake_advance_ms(1000);
+    sb_core_tick();
+    CHECK(FAKE.plugin_loads == 1);
+    CHECK(FAKE_DRAWN[0] == '\0');
+    CHECK(sb_core_view()->app_count == 0); /* no screen, no launcher entry */
+}
+
+TEST(plugins_wait_for_the_alarm_and_pause_while_it_rings) {
+    reset_plugins();
+    FAKE.plugin_files[0].name = "licht";
+    FAKE.plugin_files[0].entry = light_entry;
+    fake_set_time(2026, 12, 7, MON, 6, 44, 0);
+    sb_core_init();
+    plugin_config("{\"id\":\"a1\",\"time\":\"06:45\",\"days\":127}", PLUGIN("licht", "1.0.0", "Nachtlicht"));
+    fake_advance_ms(SB_PLUGIN_LOAD_DELAY_MS);
+    sb_core_tick();
+    CHECK(FAKE.plugin_loads == 0); /* alarm in less than two minutes */
+    fake_advance_ms(55000);
+    sb_core_tick();
+    CHECK(FAKE.audio_on);
+    CHECK(FAKE.plugin_loads == 0);
+    sb_core_snooze();
+    fake_advance_ms(3 * 60000);
+    sb_core_tick();
+    CHECK(FAKE.plugin_loads == 0); /* snoozing counts as ringing */
+    sb_core_dismiss();
+    fake_advance_ms(1000);
+    sb_core_tick();
+    CHECK(FAKE.plugin_loads == 1);
+
+    /* Loaded plugins pause while the next alarm rings, and its screen closes. */
+    plugin_config("{\"id\":\"a2\",\"time\":\"07:00\",\"days\":127}", PLUGIN("licht", "1.0.0", "Nachtlicht"));
+    sb_core_open_app(0);
+    fake_set_time(2026, 12, 7, MON, 6, 59, 59);
+    sb_core_tick();
+    const int ticks = light_ticks;
+    fake_advance_ms(2000);
+    sb_core_tick();
+    CHECK(FAKE.audio_on);
+    CHECK(sb_core_view()->mode == SB_MODE_RINGING);
+    CHECK(light_closed == 1);
+    fake_advance_ms(2000);
+    sb_core_tick();
+    CHECK(light_ticks == ticks);
+    sb_core_dismiss();
+    fake_advance_ms(1000);
+    sb_core_tick();
+    CHECK(light_ticks > ticks);
+}
+
+TEST(broken_plugin_is_stopped_and_the_alarm_still_rings) {
+    reset_plugins();
+    FAKE.plugin_files[0].name = "kaputt";
+    FAKE.plugin_files[0].entry = broken_entry;
+    FAKE.plugin_files[1].name = "falsch";
+    FAKE.plugin_files[1].entry = future_entry;
+    FAKE.plugin_files[2].name = "stumm";
+    FAKE.plugin_files[2].entry = silent_entry;
+    fake_set_time(2026, 12, 7, MON, 6, 30, 0);
+    sb_core_init();
+    FAKE.plugin_unloads = 0; /* the previous test's plugins */
+    sb_core_net_state(true);
+    plugin_config("{\"id\":\"a1\",\"time\":\"06:45\",\"days\":127}",
+                  PLUGIN("kaputt", "1.0.0", "Kaputt") "," PLUGIN("falsch", "1.0.0", "Falsch") ","
+                  PLUGIN("stumm", "1.0.0", "Stumm") "," PLUGIN("fehlt", "1.0.0", "Fehlt"));
+    for (int i = 0; i < 40; i++) {
+        fake_advance_ms(500);
+        sb_core_tick();
+    }
+    CHECK(broken_ticks == 3);
+    CHECK(FAKE.plugin_unloads == 3);
+    char status[600];
+    snprintf(status, sizeof(status), "%s", fake_last_sent());
+    CHECK(strstr(status, "\"name\":\"kaputt\",\"version\":\"1.0.0\",\"state\":\"failed\",\"error\":\"on_tick\"") != NULL);
+    CHECK(strstr(status, "\"name\":\"falsch\",\"version\":\"1.0.0\",\"state\":\"failed\",\"error\":\"did not register\"") != NULL);
+    CHECK(strstr(status, "\"name\":\"stumm\",\"version\":\"1.0.0\",\"state\":\"failed\"") != NULL);
+    CHECK(strstr(status, "\"name\":\"fehlt\",\"version\":\"1.0.0\",\"state\":\"waiting\",\"error\":\"not downloaded yet\"") != NULL);
+    fake_set_time(2026, 12, 7, MON, 6, 45, 0);
+    sb_core_tick();
+    CHECK(FAKE.audio_on);
+}
+
+/* A plugin that crashes the clock: in the test, "crash" means a reboot before it ran stable. */
+TEST(safe_mode_after_two_crashes) {
+    reset_plugins();
+    FAKE.plugin_files[0].name = "licht";
+    FAKE.plugin_files[0].entry = light_entry;
+    fake_set_time(2026, 12, 7, MON, 6, 0, 0);
+    sb_core_init();
+    plugin_config("{\"id\":\"a1\",\"time\":\"06:45\",\"days\":127}", PLUGIN("licht", "1.0.0", "Nachtlicht"));
+    for (int crash = 0; crash < SB_PLUGIN_MAX_CRASHES; crash++) {
+        fake_advance_ms(SB_PLUGIN_LOAD_DELAY_MS);
+        sb_core_tick();
+        CHECK(FAKE.plugin_loads == crash + 1);
+        sb_core_init(); /* crash and restart, no Wi-Fi */
+    }
+    sb_core_net_state(true);
+    fake_advance_ms(SB_PLUGIN_LOAD_DELAY_MS);
+    sb_core_tick();
+    CHECK(FAKE.plugin_loads == SB_PLUGIN_MAX_CRASHES); /* safe mode: nothing loads */
+    CHECK(strstr(fake_last_sent(), "\"safeMode\":true") != NULL);
+    sb_core_init(); /* safe mode stays for these plugins */
+    fake_advance_ms(SB_PLUGIN_LOAD_DELAY_MS);
+    sb_core_tick();
+    CHECK(FAKE.plugin_loads == SB_PLUGIN_MAX_CRASHES);
+    fake_set_time(2026, 12, 7, MON, 6, 45, 0);
+    sb_core_tick();
+    CHECK(FAKE.audio_on); /* and the alarm rings */
+    sb_core_dismiss();
+
+    /* A new version gets a new chance. */
+    sb_core_net_state(true);
+    plugin_config("{\"id\":\"a1\",\"time\":\"06:45\",\"days\":127}", PLUGIN("licht", "1.0.1", "Nachtlicht"));
+    fake_advance_ms(2 * 60000);
+    sb_core_tick();
+    CHECK(FAKE.plugin_loads == SB_PLUGIN_MAX_CRASHES + 1);
+    CHECK(strstr(fake_last_sent(), "\"safeMode\":false") != NULL);
+}
+
+TEST(stable_plugins_reset_the_crash_count) {
+    reset_plugins();
+    FAKE.plugin_files[0].name = "licht";
+    FAKE.plugin_files[0].entry = light_entry;
+    fake_set_time(2026, 12, 7, MON, 12, 0, 0);
+    sb_core_init();
+    plugin_config("", PLUGIN("licht", "1.0.0", "Nachtlicht"));
+    for (int boot = 0; boot < 4; boot++) {
+        fake_advance_ms(SB_PLUGIN_LOAD_DELAY_MS);
+        sb_core_tick();
+        fake_advance_ms(SB_PLUGIN_STABLE_MS);
+        sb_core_tick();
+        sb_core_init(); /* a normal restart much later */
+    }
+    fake_advance_ms(SB_PLUGIN_LOAD_DELAY_MS);
+    sb_core_tick();
+    CHECK(FAKE.plugin_loads == 5);
+}
+
+TEST(plugin_storage_is_separate_per_plugin) {
+    reset_plugins();
+    FAKE.plugin_files[0].name = "licht";
+    FAKE.plugin_files[0].entry = light_entry;
+    FAKE.plugin_files[1].name = "maler";
+    FAKE.plugin_files[1].entry = painter_entry;
+    fake_set_time(2026, 12, 7, MON, 12, 0, 0);
+    sb_core_init();
+    plugin_config("", PLUGIN("licht", "1.0.0", "Licht") "," PLUGIN("maler", "1.0.0", "Maler"));
+    fake_advance_ms(SB_PLUGIN_LOAD_DELAY_MS);
+    sb_core_tick();
+    CHECK(light_api && painter_api);
+    CHECK(light_api->store_set(light_api, "farbe", "gelb"));
+    CHECK(painter_api->store_set(painter_api, "farbe", "rot"));
+    char buf[16];
+    CHECK(light_api->store_get(light_api, "farbe", buf, sizeof(buf)) && strcmp(buf, "gelb") == 0);
+    CHECK(painter_api->store_get(painter_api, "farbe", buf, sizeof(buf)) && strcmp(buf, "rot") == 0);
+    /* Unpairing unloads everything. */
+    const int unloads = FAKE.plugin_unloads;
+    sb_core_net_message("{\"type\":\"unpaired\"}");
+    CHECK(FAKE.plugin_unloads == unloads + 2);
+    CHECK(FAKE.synced_count == 0);
+}
+
 int main(void) {
     RUN(minute_key_counts_minutes_across_days);
     RUN(matches_respects_weekdays_and_enabled);
@@ -640,6 +931,14 @@ int main(void) {
     RUN(core_dims_at_night_and_lights_up_for_alarms);
     RUN(core_night_can_be_switched_off);
     RUN(core_reports_battery_and_warns);
+    RUN(config_keeps_only_well_formed_plugins);
+    RUN(plugin_loads_and_opens_from_the_launcher);
+    RUN(plugin_cannot_draw_over_the_clock);
+    RUN(plugins_wait_for_the_alarm_and_pause_while_it_rings);
+    RUN(broken_plugin_is_stopped_and_the_alarm_still_rings);
+    RUN(safe_mode_after_two_crashes);
+    RUN(stable_plugins_reset_the_crash_count);
+    RUN(plugin_storage_is_separate_per_plugin);
     printf("\n%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }

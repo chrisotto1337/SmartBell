@@ -19,6 +19,7 @@ import { DAY, newId, now } from "../util";
 import { deviceApps, getApp, MAX_APPS_PER_DEVICE, runnable } from "../apps";
 import { getSkin, nameFor, visibleTo } from "../skins";
 import { readJson } from "./json";
+import { devicePlugins, MAX_PLUGINS_PER_DEVICE, supportsPlugins, type PluginRow } from "../plugins";
 
 export const devices = new Hono<AppEnv>();
 
@@ -54,6 +55,16 @@ async function deviceJson(c: Context<AppEnv>, d: DeviceRow, owner: MemberRow) {
     skin: skin && visibleTo(skin, owner) ? { id: skin.id, name: nameFor(skin, owner) } : null,
     apps: (await deviceApps(c.env.DB, d.id, owner)).map((a) => ({ id: a.id, name: a.name })),
     night: nightJson(d),
+    plugins: {
+      supported: supportsPlugins(d.capabilities, "xtensa"),
+      installed: (await devicePlugins(c.env.DB, d.id)).map((p) => ({
+        name: p.name,
+        version: p.version,
+        title: c.get("member").locale === "en" ? p.title_en : p.title_de,
+      })),
+      status: d.plugin_status ? JSON.parse(d.plugin_status) : null,
+      statusAt: d.plugin_status_at,
+    },
     battery: d.battery === null ? null : { percent: d.battery, charging: d.charging === 1, at: d.battery_at },
   };
 }
@@ -217,6 +228,47 @@ devices.put("/:id/apps", async (c) => {
       db.prepare("INSERT INTO device_apps (device_id, app_id, position) VALUES (?, ?, ?)").bind(found.device.id, id, i),
     ),
   ]);
+  await configChanged(c.env, found.device.id);
+  return c.json({ ok: true });
+});
+
+/**
+ * Sets the plugins on a clock. Only a family admin may: plugins are native
+ * code, so a grown-up decides, also for their own clock.
+ */
+devices.put("/:id/plugins", async (c) => {
+  const found = await loadDevice(c, c.req.param("id"));
+  if (!found) return c.json({ error: "not_found" }, 404);
+  const me = c.get("member");
+  if (me.role !== "admin") return c.json({ error: "forbidden" }, 403);
+  const body = await readJson<{ names?: unknown }>(c);
+  const names = body?.names;
+  if (!Array.isArray(names) || names.some((x) => typeof x !== "string") || new Set(names).size !== names.length) {
+    return c.json({ error: "invalid_input" }, 400);
+  }
+  if (names.length > MAX_PLUGINS_PER_DEVICE) return c.json({ error: "too_many_plugins" }, 409);
+  const db = c.env.DB;
+  for (const name of names as string[]) {
+    const plugin = await db.prepare("SELECT * FROM plugins WHERE name = ?").bind(name).first<PluginRow>();
+    if (!plugin) return c.json({ error: "not_found" }, 404);
+    if (!supportsPlugins(found.device.capabilities, plugin.arch)) return c.json({ error: "not_supported" }, 409);
+  }
+  const keep = new Set(names as string[]);
+  const current = await devicePlugins(db, found.device.id);
+  const at = now();
+  const changes = [
+    ...current
+      .filter((p) => !keep.has(p.name))
+      .map((p) => db.prepare("DELETE FROM device_plugins WHERE device_id = ? AND plugin_name = ?").bind(found.device.id, p.name)),
+    ...(names as string[])
+      .filter((n) => !current.some((p) => p.name === n))
+      .map((n) =>
+        db
+          .prepare("INSERT INTO device_plugins (device_id, plugin_name, approved_by, approved_at) VALUES (?, ?, ?, ?)")
+          .bind(found.device.id, n, me.id, at),
+      ),
+  ];
+  if (changes.length > 0) await db.batch(changes);
   await configChanged(c.env, found.device.id);
   return c.json({ ok: true });
 });

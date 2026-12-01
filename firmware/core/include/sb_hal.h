@@ -47,3 +47,17 @@ bool sb_hal_battery(int *percent, bool *charging);
 /** Downloads and installs firmware from an https URL, then restarts. The core
  *  only calls this when no alarm is due soon. Boards without updates ignore it. */
 void sb_hal_ota_start(const char *url);
+
+/* ---- Plugins (see sb_plugin.h). Boards without plugin support return false. */
+struct sb_plugin_api;
+
+/** Keeps exactly these plugins on the board: downloads new ones in the background,
+ *  stores them only if the signature is valid, deletes the others. */
+void sb_hal_plugins_sync(const sb_plugin_ref_t *refs, int count);
+
+/** Loads a stored plugin, checks its signature again and runs its entry point,
+ *  which calls api->register_plugin. False with a reason if it is not there (yet) or broken. */
+bool sb_hal_plugin_load(const sb_plugin_ref_t *ref, const struct sb_plugin_api *api, char *err, size_t err_len);
+
+/** Frees a loaded plugin. */
+void sb_hal_plugin_unload(const char *name);

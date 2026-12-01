@@ -72,6 +72,25 @@ typedef struct {
     bool show_owner;
 } sb_theme_t;
 
+/* ---- Plugins, see sb_plugin.h */
+#define SB_MAX_PLUGINS 4
+#define SB_PLUGIN_NAME_LEN 32
+#define SB_PLUGIN_VERSION_LEN 16
+#define SB_PLUGIN_TITLE_LEN 48
+#define SB_PLUGIN_URL_LEN 200
+#define SB_PLUGIN_SHA_LEN 65 /* 64 hex characters */
+#define SB_PLUGIN_SIG_LEN 129 /* r || s, 128 hex characters */
+
+/** A plugin the server approved for this clock. The board checks the signature. */
+typedef struct {
+    char name[SB_PLUGIN_NAME_LEN];
+    char version[SB_PLUGIN_VERSION_LEN];
+    char title[SB_PLUGIN_TITLE_LEN];
+    char url[SB_PLUGIN_URL_LEN];
+    char sha256[SB_PLUGIN_SHA_LEN];
+    char signature[SB_PLUGIN_SIG_LEN];
+} sb_plugin_ref_t;
+
 /** Everything the server tells the device. Stored on the device so alarms work offline. */
 typedef struct {
     bool paired;
@@ -92,6 +111,8 @@ typedef struct {
         uint16_t from, to;  /* minutes after midnight, the night may cross midnight */
         uint8_t brightness; /* 5..100 percent while it is night */
     } night;
+    int plugin_count;
+    sb_plugin_ref_t plugins[SB_MAX_PLUGINS];
     char firmware_version[16]; /* offered by the server, empty if none */
     char firmware_url[200];
 } sb_config_t;

@@ -20,6 +20,7 @@ typedef enum {
     SB_TXT_APP_ERROR,
     SB_TXT_APP_MISSING,
     SB_TXT_BATTERY_LOW,
+    SB_TXT_PLUGIN_BROKE,
     SB_TXT_COUNT
 } sb_text_id_t;
 

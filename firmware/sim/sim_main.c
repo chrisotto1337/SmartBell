@@ -2,6 +2,7 @@
  * Browser simulator: implements the HAL with functions the web page provides,
  * and drives LVGL. Built as WebAssembly by sim/sim.mk.
  */
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -59,13 +60,25 @@ bool sb_hal_battery(int *percent, bool *charging) {
     (void)charging;
     return false;
 }
+/* Plugins are native code for the clock's chip; the simulator cannot run them. */
+void sb_hal_plugins_sync(const sb_plugin_ref_t *refs, int count) {
+    (void)refs;
+    (void)count;
+}
+bool sb_hal_plugin_load(const sb_plugin_ref_t *ref, const struct sb_plugin_api *api, char *err, size_t len) {
+    (void)ref;
+    (void)api;
+    snprintf(err, len, "plugins run only on a real clock");
+    return false;
+}
+void sb_hal_plugin_unload(const char *name) { (void)name; }
 /* The simulator is updated with the website, not over the air. */
 void sb_hal_ota_start(const char *url) { (void)url; }
 
 const char *sb_hal_capabilities_json(void) {
     return "{\"board\":\"simulator\",\"arch\":\"wasm32\",\"display\":{\"shape\":\"round\",\"width\":466,"
            "\"height\":466},\"touch\":true,\"audioOut\":true,\"mic\":false,\"imu\":false,\"rtc\":false,"
-           "\"battery\":false,\"psramMB\":0}";
+           "\"battery\":false,\"psramMB\":0,\"plugins\":false}";
 }
 
 /* ---- Display and touch */
