@@ -11,6 +11,7 @@ import { appReview, apps } from "./routes/apps";
 import { skinReview, skins } from "./routes/skins";
 import { pluginAdmin, plugins } from "./routes/plugins";
 import { spotify } from "./routes/spotify";
+import { ai, deviceVoice } from "./routes/ai";
 import { sameOriginWrites } from "./session";
 
 export { DeviceConnection } from "./device-object";
@@ -33,6 +34,9 @@ api.get("/device/ws", async (c) => {
   return stub.fetch(new Request(c.req.url, { headers }));
 });
 
+/** A clock asks Claude by voice; it proves itself with its secret, not a session. */
+api.post("/device/voice", deviceVoice);
+
 api.use("*", sameOriginWrites);
 api.use("*", async (c, next) => {
   await next();
@@ -52,6 +56,7 @@ api.route("/admin/apps", appReview);
 api.route("/plugins", plugins);
 api.route("/admin/plugins", pluginAdmin);
 api.route("/spotify", spotify);
+api.route("/ai", ai);
 api.notFound((c) => c.json({ error: "not_found" }, 404));
 api.onError((error, c) => {
   console.error(error);

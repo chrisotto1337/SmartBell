@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { aiConfigured } from "./ai";
 import { pauseMusic, spotifyConfigured, wakeWithMusic, type AlarmMusic } from "./spotify";
 import { deviceApps } from "./apps";
 import { getMember } from "./db";
@@ -180,7 +181,7 @@ export class DeviceConnection extends DurableObject<Bindings> {
     const { deviceId } = ws.deserializeAttachment() as Attachment;
     const device = await getDevice(this.env.DB, deviceId);
     if (!device) return;
-    const config: Record<string, unknown> = await deviceConfig(this.env.DB, device);
+    const config: Record<string, unknown> = await deviceConfig(this.env.DB, device, aiConfigured(this.env));
     const firmware = await firmwareFor(this.env.FIRMWARE_REPO, device.capabilities, device.firmware);
     if (firmware) config.firmware = firmware;
     ws.send(JSON.stringify({ type: "config", config }));

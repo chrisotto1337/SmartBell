@@ -150,6 +150,25 @@ export interface AlarmMusic {
   volume: number;
 }
 
+export type AgeGroup = "child" | "kid" | "teen" | "adult";
+
+export interface AiProfile {
+  enabled: boolean;
+  ageGroup: AgeGroup;
+  dailyQuestions: number;
+  quietFrom: string;
+  quietTo: string;
+  notes: string;
+  updatedAt?: number | null;
+}
+
+export interface AiMessage {
+  role: "user" | "assistant";
+  text: string;
+  flagged: boolean;
+  at: number;
+}
+
 export interface SpotifyStatus {
   configured: boolean;
   linked: boolean;
@@ -285,6 +304,13 @@ export const api = {
       ? call("PUT", `/devices/${deviceId}/alarms/${alarmId}/music`, music)
       : call("DELETE", `/devices/${deviceId}/alarms/${alarmId}/music`),
 
+  aiProfile: (memberId: string) =>
+    call<{ configured: boolean; canEdit: boolean; profile: AiProfile }>("GET", `/ai/profiles/${memberId}`),
+  saveAiProfile: (memberId: string, profile: AiProfile) => call("PUT", `/ai/profiles/${memberId}`, profile),
+  aiMessages: (memberId: string) => call<{ messages: AiMessage[] }>("GET", `/ai/messages?member=${memberId}`),
+  clearAiMessages: (memberId: string) => call("DELETE", `/ai/messages?member=${memberId}`),
+  tryAi: (memberId: string, text: string) =>
+    call<{ heard: string; reply: string; flagged: boolean; limited: boolean }>("POST", "/ai/try", { member: memberId, text }),
   spotifyStatus: (memberId?: string) =>
     call<SpotifyStatus>("GET", `/spotify/status${memberId ? `?member=${memberId}` : ""}`),
   spotifyLink: () => call<{ url: string }>("POST", "/spotify/link"),

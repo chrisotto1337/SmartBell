@@ -898,6 +898,114 @@ TEST(plugin_storage_is_separate_per_plugin) {
     CHECK(FAKE.synced_count == 0);
 }
 
+/* ---- Talking to Claude */
+
+static void ai_config(bool enabled, const char *alarms) {
+    static char msg[2000];
+    snprintf(msg, sizeof(msg), "{\"type\":\"config\",\"config\":{\"owner\":\"Blitz\",\"locale\":\"de\",\"version\":9,"
+                               "\"alarms\":[%s],\"ai\":{\"enabled\":%s}}}", alarms, enabled ? "true" : "false");
+    sb_core_net_message(msg);
+}
+
+TEST(talk_is_offered_only_when_a_parent_allowed_it) {
+    fake_set_time(2026, 12, 7, MON, 16, 0, 0);
+    sb_core_init();
+    sb_core_net_state(true);
+    ai_config(false, "");
+    sb_core_tick();
+    CHECK(!sb_core_view()->ai);
+    sb_core_open_talk();
+    sb_core_tick();
+    CHECK(sb_core_view()->mode == SB_MODE_CLOCK);
+    ai_config(true, "");
+    sb_core_tick();
+    CHECK(sb_core_view()->ai);
+    sb_core_open_talk();
+    sb_core_tick();
+    CHECK(sb_core_view()->mode == SB_MODE_TALK);
+    CHECK_STR(sb_core_view()->talk_status, "Halte den Knopf und sprich");
+    ai_config(false, ""); /* switched off while talking: back to the clock */
+    sb_core_tick();
+    CHECK(sb_core_view()->mode == SB_MODE_CLOCK);
+}
+
+TEST(talk_push_to_talk_round_trip) {
+    fake_set_time(2026, 12, 7, MON, 16, 5, 0);
+    sb_core_init();
+    sb_core_net_state(true);
+    ai_config(true, "");
+    sb_core_open_talk();
+    sb_core_talk_press();
+    sb_core_tick();
+    CHECK(FAKE.recording);
+    CHECK(sb_core_view()->talk == SB_TALK_LISTENING);
+    sb_core_talk_release();
+    sb_core_tick();
+    CHECK(FAKE.voice_stops == 1);
+    CHECK(sb_core_view()->talk == SB_TALK_THINKING);
+    CHECK_STR(FAKE.last_voice.local_time, "16:05");
+    CHECK(strlen(FAKE.last_voice_device) == 36);
+    sb_core_voice_result(FAKE.last_voice.id + 1, true, "falsch", "falsch"); /* a stale answer is ignored */
+    sb_core_tick();
+    CHECK(sb_core_view()->talk == SB_TALK_THINKING);
+    sb_core_voice_result(FAKE.last_voice.id, true, "Warum ist der Himmel blau?", "Weil Sonnenlicht gestreut wird.");
+    sb_core_tick();
+    CHECK(sb_core_view()->talk == SB_TALK_ANSWER);
+    CHECK_STR(sb_core_view()->talk_text, "Weil Sonnenlicht gestreut wird.");
+    CHECK_STR(sb_core_view()->talk_heard, "Warum ist der Himmel blau?");
+
+    /* Recording stops by itself, and no answer means an error, not a hang. */
+    sb_core_talk_press();
+    fake_advance_ms(SB_VOICE_MAX_MS);
+    sb_core_tick();
+    CHECK(FAKE.voice_stops == 2);
+    fake_advance_ms(SB_VOICE_TIMEOUT_MS);
+    sb_core_tick();
+    CHECK(sb_core_view()->talk == SB_TALK_ERROR);
+    CHECK(sb_core_view()->mode == SB_MODE_TALK); /* still open: waiting did not count as idle */
+}
+
+TEST(talk_needs_wifi_and_a_microphone) {
+    fake_set_time(2026, 12, 7, MON, 16, 0, 0);
+    sb_core_init();
+    sb_core_net_state(true);
+    ai_config(true, "");
+    sb_core_net_state(false);
+    sb_core_open_talk();
+    sb_core_talk_press();
+    sb_core_tick();
+    CHECK(sb_core_view()->talk == SB_TALK_ERROR);
+    CHECK_STR(sb_core_view()->talk_status, "Dafür muss der Wecker im WLAN sein.");
+    CHECK(FAKE.voice_starts == 0);
+    sb_core_net_state(true);
+    FAKE.no_mic = true;
+    sb_core_talk_press();
+    sb_core_tick();
+    CHECK_STR(sb_core_view()->talk_status, "Dieser Wecker hat kein Mikrofon.");
+}
+
+TEST(alarm_interrupts_talking) {
+    fake_set_time(2026, 12, 7, MON, 6, 44, 50);
+    sb_core_init();
+    sb_core_net_state(true);
+    ai_config(true, "{\"id\":\"a1\",\"time\":\"06:45\",\"days\":127}");
+    sb_core_open_talk();
+    sb_core_talk_press();
+    sb_core_talk_release();
+    const uint32_t asked = FAKE.last_voice.id;
+    fake_advance_ms(10000);
+    sb_core_tick();
+    CHECK(FAKE.voice_cancels == 1);
+    CHECK(FAKE.audio_on);
+    CHECK(sb_core_view()->mode == SB_MODE_RINGING);
+    sb_core_voice_result(asked, true, "x", "zu spät");
+    sb_core_tick();
+    CHECK(sb_core_view()->mode == SB_MODE_RINGING);
+    sb_core_open_talk(); /* not while ringing */
+    sb_core_tick();
+    CHECK(sb_core_view()->mode == SB_MODE_RINGING);
+}
+
 int main(void) {
     RUN(minute_key_counts_minutes_across_days);
     RUN(matches_respects_weekdays_and_enabled);
@@ -939,6 +1047,10 @@ int main(void) {
     RUN(safe_mode_after_two_crashes);
     RUN(stable_plugins_reset_the_crash_count);
     RUN(plugin_storage_is_separate_per_plugin);
+    RUN(talk_is_offered_only_when_a_parent_allowed_it);
+    RUN(talk_push_to_talk_round_trip);
+    RUN(talk_needs_wifi_and_a_microphone);
+    RUN(alarm_interrupts_talking);
     printf("\n%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }

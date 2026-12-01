@@ -70,6 +70,7 @@ void app_main(void) {
     ESP_LOGI(TAG, "SmartBell %s running", SB_FIRMWARE_VERSION);
     for (;;) {
         net_poll();
+        voice_poll();
         sb_core_tick();
         sb_ui_render(sb_core_view());
         const uint32_t wait = lv_timer_handler();

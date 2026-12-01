@@ -66,6 +66,11 @@ export function FamilyScreen({ me }: { me: Me }) {
               )}
               {open === m.id && (
                 <div class="member-actions">
+                  {(m.id === self.id || canModify(m)) && (
+                    <a class="secondary button" href={`#/ai/${m.id}`}>
+                      {t("ai.link")}
+                    </a>
+                  )}
                   {canInvite(m) && (
                     <button
                       class="secondary"

@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler d1 migrations apply smartbell --local && wrangler dev",
+    "dev": "wrangler d1 migrations apply smartbell --local && wrangler dev --local",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

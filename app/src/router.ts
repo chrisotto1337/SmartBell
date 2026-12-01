@@ -12,7 +12,8 @@ export type Route =
   | { name: "skin"; id: string | null; preset: string | null }
   | { name: "apps"; deviceId: string | null }
   | { name: "app"; id: string | null; example: string | null }
-  | { name: "spotify"; result: string | null };
+  | { name: "spotify"; result: string | null }
+  | { name: "ai"; memberId: string };
 
 function parse(hash: string): Route {
   const [path = "", query = ""] = hash.replace(/^#\/?/, "").split("?");
@@ -24,6 +25,7 @@ function parse(hash: string): Route {
   if (first === "platform") return { name: "platform" };
   if (first === "pair") return { name: "pair", memberId: params.get("member") };
   if (first === "device" && second) return { name: "device", id: second };
+  if (first === "ai" && second) return { name: "ai", memberId: second };
   if (first === "spotify") return { name: "spotify", result: params.get("result") };
   if (first === "skins") return { name: "skins", deviceId: params.get("device") };
   if (first === "apps") return { name: "apps", deviceId: params.get("device") };
