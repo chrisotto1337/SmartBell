@@ -10,6 +10,7 @@
 
 static const char *TAG = "display";
 static esp_lcd_panel_handle_t panel;
+static esp_lcd_panel_io_handle_t panel_io;
 
 #define BUF_LINES 40
 
@@ -70,6 +71,7 @@ lv_display_t *display_init(void) {
         .vendor_config = &vendor,
     };
     ESP_ERROR_CHECK(esp_lcd_new_panel_sh8601(io, &panel_cfg, &panel));
+    panel_io = io;
     ESP_ERROR_CHECK(esp_lcd_panel_reset(panel));
     ESP_ERROR_CHECK(esp_lcd_panel_init(panel));
     ESP_ERROR_CHECK(esp_lcd_panel_set_gap(panel, LCD_X_GAP, LCD_Y_GAP));
@@ -85,4 +87,14 @@ lv_display_t *display_init(void) {
     lv_display_add_event_cb(disp, round_area, LV_EVENT_INVALIDATE_AREA, NULL);
     ESP_LOGI(TAG, "display ready");
     return disp;
+}
+
+/* Brightness is register 0x51. Over QSPI the command goes out as opcode 0x02 with
+ * the register in bits 8..15, like the SH8601 driver does for its own commands. */
+void display_brightness(int percent) {
+    if (!panel_io) return;
+    if (percent < 1) percent = 1;
+    if (percent > 100) percent = 100;
+    const uint8_t value = (uint8_t)(percent * 255 / 100);
+    esp_lcd_panel_io_tx_param(panel_io, (0x02 << 24) | (0x51 << 8), &value, 1);
 }

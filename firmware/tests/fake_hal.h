@@ -16,6 +16,11 @@ typedef struct {
     char sent[FAKE_MAX_SENT][1024];
     int sent_count;
     char ota_url[200];
+    int brightness;
+    int brightness_calls;
+    bool has_battery;
+    int battery;
+    bool charging;
 } fake_hal_t;
 
 extern fake_hal_t FAKE;

@@ -494,10 +494,14 @@ void sb_ui_render(const sb_view_t *v) {
     const char *old_line = o->snooze[0] ? o->snooze : o->next;
     set_text(U.next, line, old_line, f);
     set_text(U.ring_title, v->ring_title, o->ring_title, f);
-    if (f || v->online != o->online) {
-        lv_label_set_text(U.offline, v->online ? "" : sb_text(v->locale, SB_TXT_OFFLINE));
+    set_text(U.offline, v->status, o->status, f);
+    const bool theme_changed = U.first || memcmp(&v->theme, &o->theme, sizeof(v->theme)) != 0;
+    if (theme_changed) apply_theme(&v->theme);
+    /* At night the face is calm: no running seconds ring, no pattern. */
+    if (theme_changed || v->night != o->night) {
+        lv_obj_set_hidden(U.seconds, !v->theme.show_seconds || v->night);
+        lv_obj_set_hidden(U.pattern, v->night);
     }
-    if (U.first || memcmp(&v->theme, &o->theme, sizeof(v->theme)) != 0) apply_theme(&v->theme);
     if (f || strcmp(v->time, o->time) != 0) place_sun(v->time);
     if (f || v->second != o->second) lv_arc_set_value(U.seconds, v->time_known ? v->second + 1 : 0);
 

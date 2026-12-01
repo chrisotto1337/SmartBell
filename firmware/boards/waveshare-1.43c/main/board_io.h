@@ -11,6 +11,12 @@ extern i2c_master_bus_handle_t board_i2c;
 /** Display over QSPI (CO5300) with LVGL. Returns the LVGL display. */
 lv_display_t *display_init(void);
 
+/** Display brightness 1..100 percent. */
+void display_brightness(int percent);
+
+/** Battery voltage in millivolts, 0 if no battery is connected. */
+int battery_millivolts(void);
+
 /** CST820 touch as an LVGL pointer device. */
 void touch_init(void);
 

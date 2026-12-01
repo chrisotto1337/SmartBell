@@ -33,4 +33,6 @@
 #define PIN_CODEC_EN 18
 #define PIN_PA_EN 46
 
-#define PIN_BAT_ADC 4
+#define PIN_BAT_ADC 4 /* ADC1 channel 3 */
+/* Battery voltage divider on the board. TO VERIFY with a multimeter on the real board. */
+#define BAT_DIVIDER 2

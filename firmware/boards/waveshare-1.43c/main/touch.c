@@ -5,6 +5,7 @@
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "sb_core.h"
 
 static const char *TAG = "touch";
 static i2c_master_dev_handle_t dev;
@@ -19,6 +20,7 @@ static void read_touch(lv_indev_t *indev, lv_indev_data_t *data) {
         if (last_x >= LCD_WIDTH) last_x = LCD_WIDTH - 1;
         if (last_y >= LCD_HEIGHT) last_y = LCD_HEIGHT - 1;
         data->state = LV_INDEV_STATE_PRESSED;
+        sb_core_touch(); /* lights the screen up at night */
     } else {
         data->state = LV_INDEV_STATE_RELEASED;
     }

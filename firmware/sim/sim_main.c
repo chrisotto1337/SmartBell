@@ -27,6 +27,7 @@ IMPORT(js_storage_erase) void js_storage_erase(const char *key);
 IMPORT(js_net_send) void js_net_send(const char *json);
 IMPORT(js_locale) int js_locale(void);
 IMPORT(js_log) void js_log(const char *message);
+IMPORT(js_brightness) void js_brightness(int percent);
 IMPORT(js_flush) void js_flush(int x1, int y1, int x2, int y2, const uint32_t *fb, int stride);
 
 /* ---- HAL */
@@ -52,6 +53,12 @@ void sb_hal_storage_erase(const char *key) { js_storage_erase(key); }
 void sb_hal_net_send(const char *json) { js_net_send(json); }
 sb_locale_t sb_hal_default_locale(void) { return js_locale() == 1 ? SB_LOCALE_EN : SB_LOCALE_DE; }
 void sb_hal_log(const char *message) { js_log(message); }
+void sb_hal_display_brightness(int percent) { js_brightness(percent); }
+bool sb_hal_battery(int *percent, bool *charging) {
+    (void)percent;
+    (void)charging;
+    return false;
+}
 /* The simulator is updated with the website, not over the air. */
 void sb_hal_ota_start(const char *url) { (void)url; }
 
@@ -93,6 +100,7 @@ static void read_pointer(lv_indev_t *indev, lv_indev_data_t *data) {
     data->point.x = pointer.x;
     data->point.y = pointer.y;
     data->state = pointer.pressed ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+    if (pointer.pressed) sb_core_touch();
 }
 
 static uint32_t tick(void) { return (uint32_t)js_millis(); }

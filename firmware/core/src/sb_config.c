@@ -115,6 +115,26 @@ static void add_theme(cJSON *root, sb_theme_t *t) {
     for (int i = 0; i < 4; i++) cJSON_AddBoolToObject(show, SHOW_KEYS[i], *show_flag(t, i));
 }
 
+void sb_night_default(sb_config_t *c) {
+    c->night.enabled = true;
+    c->night.from = 19 * 60 + 30;
+    c->night.to = 6 * 60 + 30;
+    c->night.brightness = 15;
+}
+
+static void parse_night(const cJSON *night, sb_config_t *c) {
+    sb_night_default(c);
+    if (!cJSON_IsObject(night)) return;
+    c->night.enabled = !cJSON_IsFalse(cJSON_GetObjectItemCaseSensitive(night, "enabled"));
+    uint8_t h, m;
+    const cJSON *from = cJSON_GetObjectItemCaseSensitive(night, "from");
+    const cJSON *to = cJSON_GetObjectItemCaseSensitive(night, "to");
+    if (cJSON_IsString(from) && parse_time(from->valuestring, &h, &m)) c->night.from = (uint16_t)(h * 60 + m);
+    if (cJSON_IsString(to) && parse_time(to->valuestring, &h, &m)) c->night.to = (uint16_t)(h * 60 + m);
+    const cJSON *b = cJSON_GetObjectItemCaseSensitive(night, "brightness");
+    if (cJSON_IsNumber(b)) c->night.brightness = (uint8_t)(b->valueint < 5 ? 5 : b->valueint > 100 ? 100 : b->valueint);
+}
+
 bool sb_config_parse(const char *json, sb_config_t *out) {
     cJSON *root = cJSON_Parse(json);
     if (!cJSON_IsObject(root)) {
@@ -135,6 +155,7 @@ bool sb_config_parse(const char *json, sb_config_t *out) {
         if (parse_alarm(alarm, &out->alarms[out->alarm_count])) out->alarm_count++;
     }
     parse_theme(cJSON_GetObjectItemCaseSensitive(root, "skin"), &out->theme);
+    parse_night(cJSON_GetObjectItemCaseSensitive(root, "night"), out);
     const cJSON *fw = cJSON_GetObjectItemCaseSensitive(root, "firmware");
     const cJSON *fw_version = cJSON_GetObjectItemCaseSensitive(fw, "version");
     const cJSON *fw_url = cJSON_GetObjectItemCaseSensitive(fw, "url");
@@ -181,6 +202,14 @@ bool sb_config_to_json(const sb_config_t *c, char *buf, size_t len) {
     }
     sb_theme_t theme = c->theme;
     add_theme(root, &theme);
+    cJSON *night = cJSON_AddObjectToObject(root, "night");
+    char from[8], to[8];
+    snprintf(from, sizeof(from), "%02u:%02u", (c->night.from / 60u) % 24u, c->night.from % 60u);
+    snprintf(to, sizeof(to), "%02u:%02u", (c->night.to / 60u) % 24u, c->night.to % 60u);
+    cJSON_AddBoolToObject(night, "enabled", c->night.enabled);
+    cJSON_AddStringToObject(night, "from", from);
+    cJSON_AddStringToObject(night, "to", to);
+    cJSON_AddNumberToObject(night, "brightness", c->night.brightness);
     cJSON *apps = cJSON_AddArrayToObject(root, "apps");
     for (int i = 0; i < c->app_count; i++) {
         cJSON *item = cJSON_CreateObject();

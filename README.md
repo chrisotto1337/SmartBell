@@ -8,7 +8,7 @@ Every SmartBell has a round touch display and belongs to one kid. They set it up
 
 ## Status
 
-Milestones 1 to 4 are built: families, login with Face ID, connecting a clock with a code, alarms set in the app, skins and script apps that kids build and share. The device firmware core already runs, in a browser simulator at `/sim/`, until the hardware arrives.
+Built so far: families, login with Face ID, connecting a clock with a code, alarms set in the app, night mode, skins and script apps that kids build and share, and the project website. The firmware core runs in a browser simulator at `/sim/`. The firmware for the Waveshare 1.43C compiles but waits for its first board.
 
 ## Documentation
 

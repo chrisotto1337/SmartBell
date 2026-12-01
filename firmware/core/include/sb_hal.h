@@ -38,6 +38,12 @@ const char *sb_hal_capabilities_json(void);
 
 void sb_hal_log(const char *message);
 
+/** Display brightness in percent (5..100). The core calls it only when the value changes. */
+void sb_hal_display_brightness(int percent);
+
+/** Battery level in percent. Returns false on boards without a battery. */
+bool sb_hal_battery(int *percent, bool *charging);
+
 /** Downloads and installs firmware from an https URL, then restarts. The core
  *  only calls this when no alarm is due soon. Boards without updates ignore it. */
 void sb_hal_ota_start(const char *url);

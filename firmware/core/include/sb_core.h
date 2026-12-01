@@ -9,7 +9,7 @@
 #include "sb_types.h"
 
 #ifndef SB_FIRMWARE_VERSION
-#define SB_FIRMWARE_VERSION "0.4.0"
+#define SB_FIRMWARE_VERSION "0.6.0"
 #endif
 
 /** Updates only start when the next alarm is at least this far away. */
@@ -42,6 +42,11 @@ typedef struct {
     int app_count;
     char app_names[SB_MAX_APPS][SB_APP_NAME_LEN];
     char app_error[160];           /* set when the open app broke */
+    bool night;                    /* night mode: dim, calm face */
+    int brightness;                /* 5..100, what the display is set to */
+    int battery;                   /* percent, -1 without battery */
+    bool charging;
+    char status[64];               /* "Akku fast leer", "Offline" or empty */
 } sb_view_t;
 
 /** Loads identity and stored alarms. Call once at boot, before anything else. */
@@ -73,6 +78,15 @@ void sb_core_preview_app(const char *code);
 /** Apps close after this much time without a tap: a bedside clock should show the time. */
 #define SB_APP_IDLE_MS (3u * 60u * 1000u)
 #define SB_APP_TICK_MS 250u
+
+/** At night a touch lights the screen up fully for this long. */
+#define SB_WAKE_MS 10000u
+/** Below this the clock asks to be charged. */
+#define SB_BATTERY_LOW 15
+#define SB_BATTERY_CHECK_MS 30000u
+
+/** The board reports every touch (also outside buttons), to light up the screen at night. */
+void sb_core_touch(void);
 
 const sb_view_t *sb_core_view(void);
 

@@ -87,6 +87,11 @@ typedef struct {
         char name[SB_APP_NAME_LEN];
         int64_t version;
     } apps[SB_MAX_APPS];
+    struct {
+        bool enabled;
+        uint16_t from, to;  /* minutes after midnight, the night may cross midnight */
+        uint8_t brightness; /* 5..100 percent while it is night */
+    } night;
     char firmware_version[16]; /* offered by the server, empty if none */
     char firmware_url[200];
 } sb_config_t;

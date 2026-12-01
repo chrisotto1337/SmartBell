@@ -49,6 +49,7 @@ export class DeviceConnection extends DurableObject<Bindings> {
     const att = ws.deserializeAttachment() as Attachment;
     if (msg.type === "hello") await this.hello(ws, att, msg);
     else if (msg.type === "ring" && att.state === "authed") await this.ring(att, msg);
+    else if (msg.type === "status" && att.state === "authed") await this.status(att, msg);
   }
 
   async webSocketClose(ws: WebSocket, code: number): Promise<void> {
@@ -127,6 +128,15 @@ export class DeviceConnection extends DurableObject<Bindings> {
         await this.refresh();
       }
     }
+  }
+
+  /** Battery level, so parents see in the app when a clock needs charging. */
+  private async status(att: Attachment, msg: Record<string, unknown>) {
+    const battery = msg.battery;
+    if (typeof battery !== "number" || !Number.isInteger(battery) || battery < 0 || battery > 100) return;
+    await this.env.DB.prepare("UPDATE devices SET battery = ?, charging = ?, battery_at = ?, last_seen_at = ? WHERE id = ?")
+      .bind(battery, msg.charging === true ? 1 : 0, now(), now(), att.deviceId)
+      .run();
   }
 
   private async sendConfig(ws: WebSocket) {

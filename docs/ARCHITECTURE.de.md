@@ -153,7 +153,9 @@ Ein Gerät hält eine WebSocket-Verbindung zu `/api/device/ws?id=<Geräte-ID>` o
 |---|---|---|
 | Gerät → Server | `{"type":"hello","deviceId","secret","fw","caps","configVersion"}` | Erste Nachricht nach dem Verbinden. Das Gerät erzeugt seine ID und ein 256-Bit-Geheimnis beim ersten Start; der Server speichert nur einen Hash des Geheimnisses. |
 | Server → Gerät | `{"type":"pairing","code":"482913"}` | Unbekanntes Gerät: zeigt diesen Code. Codes gelten 10 Minuten und werden erneuert, solange das Gerät wartet. |
-| Server → Gerät | `{"type":"config","config":{…}}` | Gekoppelt: Besitzer, Sprache und Weckzeiten. Kommt nach hello und nach jeder Änderung. Das Gerät speichert sie, damit Weckzeiten ohne WLAN funktionieren. |
+| Server → Gerät | `{"type":"config","config":{…}}` | Gekoppelt: Besitzer, Sprache, Weckzeiten, Skin, Nachtmodus, App-Liste und, falls vorhanden, eine neuere Firmware. Kommt nach hello und nach jeder Änderung. Das Gerät speichert sie, damit Weckzeiten ohne WLAN funktionieren. |
+| Server → Gerät | `{"type":"app","id","version","code"}` | Code einer freigegebenen App, nach jeder Config. |
+| Gerät → Server | `{"type":"status","battery","charging"}` | Akku in Prozent, nach hello und bei Änderungen ab 5 Prozentpunkten. |
 | Gerät → Server | `{"type":"ring","alarmId","event"}` | `started`, `resumed`, `snoozed`, `dismissed`, `timeout`. Ein einmaliger Wecker wird nach dem Klingeln ausgeschaltet. |
 | Server → Gerät | `{"type":"unpaired"}` | Das Gerät vergisst seine Weckzeiten und fragt nach einem neuen Code. |
 | Server → Gerät | `{"type":"error","code":"auth"}` | Falsches Geheimnis, die Verbindung wird geschlossen. |
