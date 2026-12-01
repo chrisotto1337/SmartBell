@@ -30,7 +30,6 @@ const de = {
   "home.greeting.morning": "Guten Morgen, {nickname}",
   "home.greeting.day": "Hallo, {nickname}",
   "home.greeting.evening": "Guten Abend, {nickname}",
-  "home.clock": "Hier stellst du bald deinen Wecker ein: Weckzeiten, Töne und Skins.",
   "home.family": "Familie verwalten",
   "home.platform": "Alle Familien",
   "home.profile": "Mein Profil",
@@ -50,6 +49,7 @@ const de = {
   "family.roleMember": "Mitglied",
   "family.devices": "{count} Geräte",
   "family.device": "1 Gerät",
+  "family.clocks": "{count} Wecker",
   "family.noDevice": "Noch nicht angemeldet",
   "family.pending": "Einladung offen bis {date}",
   "family.add": "Jemanden einladen",
@@ -81,6 +81,68 @@ const de = {
   "platform.adminNickname": "Spitzname des Admins",
   "platform.addButton": "Familie anlegen",
 
+
+  "clocks.title": "Meine Wecker",
+  "clocks.titleOf": "Wecker von {nickname}",
+  "clocks.empty": "Noch kein Wecker verbunden.",
+  "clocks.connect": "Wecker verbinden",
+  "clocks.connectFor": "Wecker für {nickname} verbinden",
+  "clocks.online": "Verbunden",
+  "clocks.offline": "Gerade nicht verbunden",
+  "clocks.alarms": "{count} Weckzeiten",
+  "clocks.alarm": "1 Weckzeit",
+
+  "pair.title": "Wecker verbinden",
+  "pair.text": "Schalte den Wecker ein. Er zeigt einen Code mit sechs Ziffern.",
+  "pair.code": "Code vom Wecker",
+  "pair.name": "Name für den Wecker",
+  "pair.nameHint": "Zum Beispiel „Nachttisch“ oder „Zimmer oben“.",
+  "pair.button": "Verbinden",
+  "pair.done": "Verbunden! Der Wecker gehört jetzt {nickname}.",
+  "pair.simulator": "Noch kein Wecker zur Hand? Probier den Simulator aus.",
+
+  "device.alarms": "Weckzeiten",
+  "device.noAlarms": "Noch keine Weckzeit. Stell die erste ein.",
+  "device.add": "Weckzeit hinzufügen",
+  "device.settings": "Einstellungen",
+  "device.rename": "Umbenennen",
+  "device.save": "Speichern",
+  "device.unpair": "Wecker trennen",
+  "device.unpairConfirm": "Der Wecker vergisst alle Weckzeiten und zeigt wieder einen Code. Weiter?",
+  "device.version": "Software {version}",
+
+  "alarm.new": "Neue Weckzeit",
+  "alarm.edit": "Weckzeit ändern",
+  "alarm.time": "Uhrzeit",
+  "alarm.days": "An welchen Tagen?",
+  "alarm.daysHint": "Kein Tag gewählt heißt: klingelt einmal.",
+  "alarm.schooldays": "Schultage",
+  "alarm.everyday": "Jeden Tag",
+  "alarm.label": "Name",
+  "alarm.labelHint": "Erscheint auf dem Wecker, wenn er klingelt.",
+  "alarm.sound": "Klang",
+  "alarm.listen": "Anhören",
+  "alarm.snooze": "Schlummern",
+  "alarm.snoozeMinutes": "{count} Minuten",
+  "alarm.save": "Speichern",
+  "alarm.delete": "Löschen",
+  "alarm.cancel": "Abbrechen",
+  "alarm.on": "An",
+
+  "sound.chime": "Glocke",
+  "sound.birds": "Vögel",
+  "sound.beep": "Piepen",
+
+  "days.once": "Einmal",
+  "days.everyday": "Jeden Tag",
+  "days.weekdays": "Montag bis Freitag",
+  "days.weekend": "Am Wochenende",
+  "days.short": "Mo,Di,Mi,Do,Fr,Sa,So",
+  "days.long": "Montag,Dienstag,Mittwoch,Donnerstag,Freitag,Samstag,Sonntag",
+
+  "error.pairing_code_invalid": "Diesen Code kennt kein Wecker. Schau noch mal auf das Display.",
+  "error.too_many_attempts": "Zu viele falsche Codes. Warte eine Viertelstunde.",
+  "error.too_many_alarms": "Mehr als 16 Weckzeiten gehen nicht.",
   "error.unauthorized": "Du bist nicht mehr angemeldet.",
   "error.forbidden": "Das darfst du nicht.",
   "error.not_found": "Das gibt es nicht mehr.",
@@ -127,7 +189,6 @@ const en: Record<Key, string> = {
   "home.greeting.morning": "Good morning, {nickname}",
   "home.greeting.day": "Hi, {nickname}",
   "home.greeting.evening": "Good evening, {nickname}",
-  "home.clock": "Soon you will set up your alarm clock here: alarm times, sounds and skins.",
   "home.family": "Manage family",
   "home.platform": "All families",
   "home.profile": "My profile",
@@ -147,6 +208,7 @@ const en: Record<Key, string> = {
   "family.roleMember": "Member",
   "family.devices": "{count} devices",
   "family.device": "1 device",
+  "family.clocks": "{count} clocks",
   "family.noDevice": "Not signed in yet",
   "family.pending": "Invitation open until {date}",
   "family.add": "Invite someone",
@@ -178,6 +240,68 @@ const en: Record<Key, string> = {
   "platform.adminNickname": "Admin's nickname",
   "platform.addButton": "Create family",
 
+
+  "clocks.title": "My clocks",
+  "clocks.titleOf": "{nickname}'s clocks",
+  "clocks.empty": "No clock connected yet.",
+  "clocks.connect": "Connect a clock",
+  "clocks.connectFor": "Connect a clock for {nickname}",
+  "clocks.online": "Connected",
+  "clocks.offline": "Not connected right now",
+  "clocks.alarms": "{count} alarms",
+  "clocks.alarm": "1 alarm",
+
+  "pair.title": "Connect a clock",
+  "pair.text": "Switch on the clock. It shows a code with six digits.",
+  "pair.code": "Code from the clock",
+  "pair.name": "Name for the clock",
+  "pair.nameHint": "For example “Bedside” or “Upstairs”.",
+  "pair.button": "Connect",
+  "pair.done": "Connected! The clock now belongs to {nickname}.",
+  "pair.simulator": "No clock at hand? Try the simulator.",
+
+  "device.alarms": "Alarms",
+  "device.noAlarms": "No alarms yet. Set the first one.",
+  "device.add": "Add alarm",
+  "device.settings": "Settings",
+  "device.rename": "Rename",
+  "device.save": "Save",
+  "device.unpair": "Disconnect clock",
+  "device.unpairConfirm": "The clock forgets all alarms and shows a code again. Continue?",
+  "device.version": "Software {version}",
+
+  "alarm.new": "New alarm",
+  "alarm.edit": "Change alarm",
+  "alarm.time": "Time",
+  "alarm.days": "On which days?",
+  "alarm.daysHint": "No day selected means: rings once.",
+  "alarm.schooldays": "School days",
+  "alarm.everyday": "Every day",
+  "alarm.label": "Name",
+  "alarm.labelHint": "Shown on the clock when it rings.",
+  "alarm.sound": "Sound",
+  "alarm.listen": "Listen",
+  "alarm.snooze": "Snooze",
+  "alarm.snoozeMinutes": "{count} minutes",
+  "alarm.save": "Save",
+  "alarm.delete": "Delete",
+  "alarm.cancel": "Cancel",
+  "alarm.on": "On",
+
+  "sound.chime": "Chime",
+  "sound.birds": "Birds",
+  "sound.beep": "Beep",
+
+  "days.once": "Once",
+  "days.everyday": "Every day",
+  "days.weekdays": "Monday to Friday",
+  "days.weekend": "Weekends",
+  "days.short": "Mon,Tue,Wed,Thu,Fri,Sat,Sun",
+  "days.long": "Monday,Tuesday,Wednesday,Thursday,Friday,Saturday,Sunday",
+
+  "error.pairing_code_invalid": "No clock shows this code. Check the display again.",
+  "error.too_many_attempts": "Too many wrong codes. Wait a quarter of an hour.",
+  "error.too_many_alarms": "A clock can have at most 16 alarms.",
   "error.unauthorized": "You are no longer signed in.",
   "error.forbidden": "You are not allowed to do that.",
   "error.not_found": "This does not exist anymore.",
@@ -218,4 +342,14 @@ export function errorText(code: string): string {
 
 export function formatDate(ms: number): string {
   return new Intl.DateTimeFormat(locale.value, { day: "numeric", month: "long" }).format(ms);
+}
+
+/** "Montag bis Freitag", "Mo, Mi, Fr", "Einmal" … for a weekday bitmask. */
+export function daysText(days: number): string {
+  if (days === 0) return t("days.once");
+  if (days === 0x7f) return t("days.everyday");
+  if (days === 0x1f) return t("days.weekdays");
+  if (days === 0x60) return t("days.weekend");
+  const short = t("days.short").split(",");
+  return short.filter((_, i) => days & (1 << i)).join(", ");
 }

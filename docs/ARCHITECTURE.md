@@ -53,8 +53,8 @@ flowchart LR
 
 | Part | Technology | Notes |
 |---|---|---|
-| Firmware | ESP-IDF, LVGL 9 | ESP-IDF is needed for the runtime plugin loader. |
-| Simulator | Same LVGL UI compiled to WebAssembly | One UI codebase for device and browser. |
+| Firmware | ESP-IDF, LVGL 9.6, cJSON | ESP-IDF is needed for the runtime plugin loader. |
+| Simulator | The firmware core and LVGL UI compiled to WebAssembly with zig | One codebase for device and browser. Built with `make -C firmware sim`. |
 | Server | Cloudflare Workers, Durable Objects, D1, R2 | Same platform as DoorSign. Deployed from GitHub, never from a laptop. |
 | App | PWA (installable web app) | Same approach as DoorSign. Works on iPhone and iPad. |
 | Website | Static site on Cloudflare Pages | Describes the project, shows the public gallery. |
@@ -124,7 +124,7 @@ Plugins are not sandboxed, so they are guarded:
 ### Core firmware updates
 Rare and maintainer-only. Over the air with two partitions: if a new image fails its self-test, the device rolls back automatically.
 
-## 7. Device capabilities
+## 7. Devices: capabilities and connection
 
 Each device reports a capability profile when it pairs:
 
@@ -144,6 +144,23 @@ Each device reports a capability profile when it pairs:
 ```
 
 The server uses it to offer only compatible assets. Cheaper boards without PSRAM will probably support skins and script apps, but not plugins.
+
+### Connection and pairing
+
+A device keeps one WebSocket open to `/api/device/ws?id=<device id>`. The server gives each device its own Durable Object, which answers keep-alive pings without waking up and pushes changes right away.
+
+| Direction | Message | Meaning |
+|---|---|---|
+| device → server | `{"type":"hello","deviceId","secret","fw","caps","configVersion"}` | First message after connecting. The device creates its id and a 256-bit secret on first boot; the server only stores a hash of the secret. |
+| server → device | `{"type":"pairing","code":"482913"}` | Unknown device: shows this code. Codes last 10 minutes and are renewed while the device waits. |
+| server → device | `{"type":"config","config":{…}}` | Paired: owner, language and alarms. Sent after hello and after every change. The device stores it, so alarms work without Wi-Fi. |
+| device → server | `{"type":"ring","alarmId","event"}` | `started`, `resumed`, `snoozed`, `dismissed`, `timeout`. A one-time alarm is switched off after it rang. |
+| server → device | `{"type":"unpaired"}` | The device forgets its alarms and asks for a new code. |
+| server → device | `{"type":"error","code":"auth"}` | Wrong secret, the connection is closed. |
+
+Pairing: the owner types the code into the app. Ten wrong codes within 15 minutes block further tries. A parent can pair a clock for their kid.
+
+The format of `config` is defined in `firmware/core/include/sb_config.h` and `server/src/devices.ts`. Both must change together.
 
 ## 8. Kids building with Claude
 
@@ -180,9 +197,11 @@ All board-specific code lives in `firmware/boards/<board>/`. Switching boards me
 ## 12. Repository layout
 
 ```
-firmware/        core, script runtime, plugin host
+firmware/        firmware, plain C
+  core/          the protected core: time, alarms, ringing, config, device UI
   boards/        one folder per supported board
-simulator/       browser build of the device UI
+  sim/           the "board" for the browser simulator (WebAssembly)
+  tests/         host tests for the core
 server/          Cloudflare Worker, database schema
 app/             PWA for iPhone and iPad
 website/         project website and public gallery

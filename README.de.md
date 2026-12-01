@@ -8,7 +8,7 @@ Jeder SmartBell hat ein rundes Touch-Display und gehört einem Kind. Es richtet 
 
 ## Stand
 
-Meilenstein 1 ist gebaut: Server, Familien, Einladungen, Anmeldung mit Face ID und die App auf Deutsch und Englisch. Noch keine Hardware, deshalb kommt als Nächstes der Simulator.
+Meilensteine 1 und 2 sind gebaut: Familien, Anmeldung mit Face ID, Wecker per Code verbinden und Weckzeiten aus der App. Der Firmware-Kern läuft schon, bis die Hardware da ist im Browser-Simulator unter `/sim/`. Als Nächstes kommen Skins.
 
 ## Dokumentation
 

@@ -1,24 +1,44 @@
 import { Hono } from "hono";
+import { UUID } from "./devices";
 import type { AppEnv } from "./env";
 import { admin } from "./routes/admin";
 import { auth } from "./routes/auth";
+import { devices } from "./routes/devices";
 import { family } from "./routes/family";
 import { me } from "./routes/me";
 import { sameOriginWrites } from "./session";
 
+export { DeviceConnection } from "./device-object";
+
 const app = new Hono<AppEnv>();
 
 const api = new Hono<AppEnv>();
+
+/**
+ * Devices connect here with a WebSocket. The id is not secret; the device
+ * proves itself with its secret in the first message.
+ */
+api.get("/device/ws", async (c) => {
+  const id = c.req.query("id") ?? "";
+  if (!UUID.test(id)) return c.json({ error: "invalid_input" }, 400);
+  if (c.req.header("upgrade") !== "websocket") return c.json({ error: "expected_websocket" }, 426);
+  const stub = c.env.DEVICE.get(c.env.DEVICE.idFromName(id));
+  const headers = new Headers(c.req.raw.headers);
+  headers.set("x-device-id", id);
+  return stub.fetch(new Request(c.req.url, { headers }));
+});
+
 api.use("*", sameOriginWrites);
 api.use("*", async (c, next) => {
   await next();
-  c.header("Cache-Control", "no-store");
+  if (c.res.status !== 101) c.header("Cache-Control", "no-store");
 });
 api.get("/health", (c) => c.json({ ok: true }));
 api.route("/", auth);
 api.route("/me", me);
 api.route("/family", family);
 api.route("/admin", admin);
+api.route("/devices", devices);
 api.notFound((c) => c.json({ error: "not_found" }, 404));
 api.onError((error, c) => {
   console.error(error);

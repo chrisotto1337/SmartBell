@@ -1,0 +1,89 @@
+import type { Bindings } from "./env";
+import { now } from "./util";
+
+export interface DeviceRow {
+  id: string;
+  member_id: string;
+  name: string;
+  secret_hash: string;
+  capabilities: string | null;
+  firmware: string | null;
+  config_version: number;
+  paired_at: number;
+  last_seen_at: number | null;
+}
+
+export interface AlarmRow {
+  id: string;
+  device_id: string;
+  time: string;
+  days: number;
+  enabled: number;
+  snooze: number;
+  sound: string;
+  label: string;
+  created_at: number;
+  updated_at: number;
+}
+
+export const SOUNDS = ["chime", "birds", "beep"] as const;
+export const MAX_ALARMS = 16; // firmware limit, SB_MAX_ALARMS
+export const PAIRING_TTL = 10 * 60 * 1000;
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+export async function getDevice(db: D1Database, id: string): Promise<DeviceRow | null> {
+  return db.prepare("SELECT * FROM devices WHERE id = ?").bind(id).first<DeviceRow>();
+}
+
+export async function listAlarms(db: D1Database, deviceId: string): Promise<AlarmRow[]> {
+  const { results } = await db
+    .prepare("SELECT * FROM alarms WHERE device_id = ? ORDER BY time, created_at")
+    .bind(deviceId)
+    .all<AlarmRow>();
+  return results;
+}
+
+/** What the device receives. Must match firmware/core/include/sb_config.h. */
+export async function deviceConfig(db: D1Database, device: DeviceRow) {
+  const owner = await db
+    .prepare("SELECT nickname, locale FROM members WHERE id = ?")
+    .bind(device.member_id)
+    .first<{ nickname: string; locale: string | null }>();
+  const alarms = await listAlarms(db, device.id);
+  return {
+    owner: owner?.nickname ?? "",
+    locale: owner?.locale === "en" ? "en" : "de",
+    version: device.config_version,
+    alarms: alarms.map((a) => ({
+      id: a.id,
+      time: a.time,
+      days: a.days,
+      enabled: a.enabled === 1,
+      snooze: a.snooze,
+      sound: a.sound,
+      label: a.label,
+    })),
+  };
+}
+
+/** Marks the config as changed and tells the device right away if it is online. */
+export async function configChanged(env: Bindings, deviceId: string): Promise<void> {
+  await env.DB.prepare("UPDATE devices SET config_version = ? WHERE id = ?").bind(now(), deviceId).run();
+  await notifyDevice(env, deviceId);
+}
+
+export async function notifyDevice(env: Bindings, deviceId: string): Promise<void> {
+  const stub = env.DEVICE.get(env.DEVICE.idFromName(deviceId));
+  await stub.refresh();
+}
+
+export async function isOnline(env: Bindings, deviceId: string): Promise<boolean> {
+  const stub = env.DEVICE.get(env.DEVICE.idFromName(deviceId));
+  return stub.online();
+}
+
+/** Six digits, not starting with 0, so it reads well on the display. */
+export function newPairingCode(): string {
+  const n = crypto.getRandomValues(new Uint32Array(1))[0]! % 900000;
+  return String(100000 + n);
+}

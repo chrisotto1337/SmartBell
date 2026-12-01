@@ -1,0 +1,156 @@
+:root {
+  --night: #141a3a;
+  --night-line: #2e3870;
+  --paper: #eef1fb;
+  --mist: #9aa3c7;
+  --dawn: #ffb547;
+  --sky: #8ec5ff;
+  --rose: #ff7a8a;
+  color-scheme: dark;
+  font-family: "Lexend Variable", system-ui, sans-serif;
+  color: var(--paper);
+  background: var(--night);
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: radial-gradient(90% 60% at 50% 30%, #222b62 0%, var(--night) 70%);
+}
+
+.sim {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5rem;
+  padding: 1.5rem;
+  box-sizing: border-box;
+}
+
+/* The device: a round screen in a thick bezel. */
+.device {
+  position: relative;
+  width: min(86vw, 466px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  padding: 18px;
+  background: linear-gradient(160deg, #3a4170, #0b0f26 70%);
+  box-shadow:
+    0 30px 70px rgb(4 6 22 / 0.7),
+    inset 0 2px 2px rgb(255 255 255 / 0.15);
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: #000;
+  touch-action: none;
+  cursor: pointer;
+}
+
+body[data-ringing] .device {
+  animation: shake 0.5s ease-in-out infinite;
+}
+
+@keyframes shake {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(-1.5deg); }
+  75% { transform: rotate(1.5deg); }
+}
+
+.power {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  font: inherit;
+  font-size: 1.2rem;
+  font-weight: 600;
+  padding: 1rem 1.75rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--dawn);
+  color: #2b1a00;
+  cursor: pointer;
+}
+
+.power:focus-visible,
+summary:focus-visible,
+.link:focus-visible,
+input:focus-visible {
+  outline: 3px solid var(--sky);
+  outline-offset: 3px;
+}
+
+.status {
+  margin: 0;
+  min-height: 1.5em;
+  color: var(--mist);
+  font-size: 0.9rem;
+}
+
+.status[data-online="true"] {
+  color: var(--sky);
+}
+
+.tools {
+  width: min(86vw, 466px);
+  color: var(--mist);
+  font-size: 0.9rem;
+}
+
+.tools summary {
+  cursor: pointer;
+  text-align: center;
+}
+
+.tools-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding-top: 1rem;
+  align-items: flex-start;
+}
+
+.time-field {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.time-field input {
+  font: inherit;
+  color: var(--paper);
+  background: #1e2652;
+  border: 1.5px solid var(--night-line);
+  border-radius: 0.6rem;
+  padding: 0.4rem 0.6rem;
+}
+
+.link {
+  font: inherit;
+  background: none;
+  border: 0;
+  padding: 0.25rem 0;
+  color: var(--sky);
+  cursor: pointer;
+}
+
+.danger {
+  color: var(--rose);
+}
+
+.device-id {
+  margin: 0;
+  font-size: 0.8rem;
+  word-break: break-all;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body[data-ringing] .device {
+    animation: none;
+  }
+}

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#141a3a" />
+    <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
+    <title>SmartBell Simulator</title>
+  </head>
+  <body>
+    <main class="sim">
+      <div class="device">
+        <canvas id="screen" width="466" height="466" aria-label="SmartBell"></canvas>
+        <button id="power" class="power" type="button"></button>
+      </div>
+      <p id="status" class="status" role="status"></p>
+      <details class="tools">
+        <summary id="tools-label"></summary>
+        <div class="tools-body">
+          <label class="time-field">
+            <span id="time-label"></span>
+            <input id="time" type="time" />
+          </label>
+          <button id="time-reset" type="button" class="link"></button>
+          <button id="factory-reset" type="button" class="link danger"></button>
+          <p id="device-id" class="device-id"></p>
+        </div>
+      </details>
+    </main>
+    <script type="module" src="/src/sim/main.ts"></script>
+  </body>
+</html>

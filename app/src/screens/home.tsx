@@ -3,10 +3,12 @@ import { api, type Locale, type Me, type Passkey } from "../api";
 import { formatDate, locale, setLocale, t } from "../i18n";
 import { go } from "../router";
 import { Avatar, Dial, Notice, Screen, useAction } from "../ui";
+import { ClockList } from "./clocks";
 
 function greeting(nickname: string): string {
   const hour = new Date().getHours();
-  const key = hour < 11 ? "home.greeting.morning" : hour < 18 ? "home.greeting.day" : "home.greeting.evening";
+  const key =
+    hour < 5 ? "home.greeting.day" : hour < 11 ? "home.greeting.morning" : hour < 18 ? "home.greeting.day" : "home.greeting.evening";
   return t(key, { nickname });
 }
 
@@ -21,7 +23,7 @@ export function HomeScreen({ me, onSignedOut }: { me: Me; onSignedOut: () => voi
   return (
     <Screen>
       <header class="home-head">
-        <Dial caption={t("home.clock")} />
+        <Dial />
         <h1>{greeting(member.nickname)}</h1>
       </header>
 
@@ -40,6 +42,11 @@ export function HomeScreen({ me, onSignedOut }: { me: Me; onSignedOut: () => voi
           )}
         </nav>
       )}
+
+      <section>
+        <h2>{t("clocks.title")}</h2>
+        <ClockList nickname={member.nickname} own />
+      </section>
 
       <section>
         <h2>{t("home.profile")}</h2>
