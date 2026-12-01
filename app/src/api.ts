@@ -14,6 +14,7 @@ export interface Member {
 
 export interface FamilyMember extends Member {
   passkeyCount: number;
+  deviceCount: number;
   pendingInvitation: { id: string; expiresAt: number } | null;
 }
 
@@ -34,6 +35,31 @@ export interface Invite {
   token: string;
   expiresAt: number;
 }
+
+export type Sound = "chime" | "birds" | "beep";
+
+export interface Device {
+  id: string;
+  name: string;
+  owner: { id: string; nickname: string };
+  firmware: string | null;
+  pairedAt: number;
+  lastSeenAt: number | null;
+  online: boolean;
+}
+
+export interface Alarm {
+  id: string;
+  time: string;
+  /** bit 0 = Monday .. bit 6 = Sunday, 0 = once */
+  days: number;
+  enabled: boolean;
+  snooze: number;
+  sound: Sound;
+  label: string;
+}
+
+export type AlarmInput = Omit<Alarm, "id">;
 
 export class ApiError extends Error {
   constructor(
@@ -115,6 +141,19 @@ export const api = {
   signOutEverywhere: (memberId: string) => call("DELETE", `/family/members/${memberId}/passkeys`),
   setRole: (memberId: string, role: Role) => call("PATCH", `/family/members/${memberId}`, { role }),
   removeMember: (memberId: string) => call("DELETE", `/family/members/${memberId}`),
+
+  devices: (memberId?: string) =>
+    call<{ devices: Device[] }>("GET", memberId ? `/devices?member=${encodeURIComponent(memberId)}` : "/devices"),
+  pair: (code: string, name: string, memberId?: string) =>
+    call<{ device: Device }>("POST", "/devices/pair", { code, name, ...(memberId ? { memberId } : {}) }),
+  device: (id: string) => call<{ device: Device; alarms: Alarm[] }>("GET", `/devices/${id}`),
+  renameDevice: (id: string, name: string) => call("PATCH", `/devices/${id}`, { name }),
+  unpair: (id: string) => call("DELETE", `/devices/${id}`),
+  addAlarm: (deviceId: string, alarm: AlarmInput) =>
+    call<{ alarm: Alarm }>("POST", `/devices/${deviceId}/alarms`, alarm),
+  updateAlarm: (deviceId: string, alarmId: string, changes: Partial<AlarmInput>) =>
+    call<{ alarm: Alarm }>("PATCH", `/devices/${deviceId}/alarms/${alarmId}`, changes),
+  deleteAlarm: (deviceId: string, alarmId: string) => call("DELETE", `/devices/${deviceId}/alarms/${alarmId}`),
 
   families: () =>
     call<{ families: { id: string; name: string; createdAt: number; memberCount: number }[] }>(

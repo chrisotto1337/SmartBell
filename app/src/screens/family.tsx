@@ -2,6 +2,7 @@ import { useEffect, useState } from "preact/hooks";
 import { api, type FamilyMember, type Invite, type Me } from "../api";
 import { formatDate, t } from "../i18n";
 import { Avatar, Field, Notice, Screen, useAction } from "../ui";
+import { ClockList } from "./clocks";
 import { InviteSheet } from "./invite-sheet";
 
 export function FamilyScreen({ me }: { me: Me }) {
@@ -24,7 +25,8 @@ export function FamilyScreen({ me }: { me: Me }) {
   function status(m: FamilyMember): string {
     if (m.pendingInvitation && m.passkeyCount === 0) return t("family.pending", { date: formatDate(m.pendingInvitation.expiresAt) });
     if (m.passkeyCount === 0) return t("family.noDevice");
-    return m.passkeyCount === 1 ? t("family.device") : t("family.devices", { count: m.passkeyCount });
+    const logins = m.passkeyCount === 1 ? t("family.device") : t("family.devices", { count: m.passkeyCount });
+    return m.deviceCount > 0 ? `${logins}, ${t("family.clocks", { count: m.deviceCount })}` : logins;
   }
 
   const self = me.member;
@@ -54,6 +56,11 @@ export function FamilyScreen({ me }: { me: Me }) {
                   <span class="quiet">{status(m)}</span>
                 </span>
               </button>
+              {open === m.id && m.id !== self.id && canModify(m) && (
+                <div class="member-clocks">
+                  <ClockList memberId={m.id} nickname={m.nickname} own={false} />
+                </div>
+              )}
               {open === m.id && (
                 <div class="member-actions">
                   {canInvite(m) && (

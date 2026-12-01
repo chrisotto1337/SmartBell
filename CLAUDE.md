@@ -30,12 +30,15 @@ In a kid session:
 
 ## Project status
 
-Milestone 1 (Foundation) is built. Milestone 2 (simulator and alarm core) is next.
+Milestones 1 (Foundation) and 2 (simulator and alarm core) are built. Milestone 3 (skins) is next.
 
 ## Stack
 
 - `server/`: Cloudflare Worker with Hono, D1 (SQLite), passkeys via SimpleWebAuthn. Serves the API under `/api/*` and the app as static assets.
 - `app/`: PWA with Preact, Vite and `@preact/signals`. Hash routes (`#/`, `#/invite/<token>`, `#/family`, `#/platform`, `#/setup`). All texts in `app/src/i18n.ts`, German and English.
+- `firmware/core/`: the protected core in plain C11 (alarms, ringer, config, protocol, LVGL 9.6 UI). Talks to hardware only through `sb_hal.h`. Device texts in `core/src/sb_text.c`, fonts generated from Lexend (`npm run fonts -w firmware`).
+- `firmware/sim/`: the browser "board". The core is compiled to WebAssembly with zig (`pip install ziglang`); the page is `app/sim/index.html` with `app/src/sim/main.ts` as HAL.
+- Devices connect over a WebSocket to a Durable Object per device (`server/src/device-object.ts`). Protocol: `docs/ARCHITECTURE.md` section 7. Config JSON must match `sb_config.h` and `server/src/devices.ts`.
 - Database changes are new files in `server/migrations/`, never edits to old ones.
 
 ## Commands
@@ -47,6 +50,8 @@ Use npm 11 (`npm install -g npm@11`). npm 10 fails on this dependency tree.
 | Install | `npm ci` |
 | Everything CI runs | `npm run check` |
 | Tests (server, real WebAuthn crypto with a software passkey) | `npm test` |
+| Firmware core tests (gcc, with sanitizers) | `npm run test:firmware` |
+| Simulator WebAssembly (needs zig) | `npm run sim`, then open `/sim/` |
 | Local server + app on http://localhost:8787 | `npm run dev` (needs `server/.dev.vars` with `SETUP_TOKEN=...`) |
 | App with hot reload (proxies `/api` to 8787) | `npm run dev -w app` |
 
@@ -58,3 +63,9 @@ Passkeys work on `localhost` in Chrome and Safari. Deploys run only in GitHub Ac
 - Admins manage kids. Only the maintainer manages other admins. Nobody else touches the maintainer account.
 - An invitation logs someone in, so creating one follows the same rules.
 - New endpoints get a test in `server/test/` that proves another family cannot reach them.
+
+## Rules for the firmware core
+
+- Every change to ringing logic gets a host test in `firmware/tests/test_core.c`. The test `core_rings_offline_after_reboot` must always pass.
+- The alarm check (`sb_ringer_tick`) never allocates memory. Fixed limits: 16 alarms, see `sb_types.h`.
+- The core never reads the clock or storage directly, only through the HAL.

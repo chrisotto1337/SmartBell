@@ -1,0 +1,25 @@
+#pragma once
+#include "sb_hal.h"
+
+#define FAKE_MAX_KEYS 8
+#define FAKE_MAX_SENT 32
+
+typedef struct {
+    sb_time_t now;
+    bool time_known;
+    uint64_t millis;
+    int random_seed;
+    bool audio_on;
+    char sound[16];
+    char keys[FAKE_MAX_KEYS][32];
+    char values[FAKE_MAX_KEYS][4096];
+    char sent[FAKE_MAX_SENT][1024];
+    int sent_count;
+} fake_hal_t;
+
+extern fake_hal_t FAKE;
+
+void fake_reset(void);
+void fake_set_time(int y, int mo, int d, int wday, int h, int mi, int s);
+void fake_advance_ms(uint64_t ms);
+const char *fake_last_sent(void);

@@ -53,8 +53,8 @@ flowchart LR
 
 | Teil | Technik | Hinweis |
 |---|---|---|
-| Firmware | ESP-IDF, LVGL 9 | ESP-IDF wird für den Plugin-Lader zur Laufzeit gebraucht. |
-| Simulator | Dieselbe LVGL-Oberfläche als WebAssembly | Ein Code für Gerät und Browser. |
+| Firmware | ESP-IDF, LVGL 9.6, cJSON | ESP-IDF wird für den Plugin-Lader zur Laufzeit gebraucht. |
+| Simulator | Der Firmware-Kern und die LVGL-Oberfläche, mit zig zu WebAssembly kompiliert | Ein Code für Gerät und Browser. Gebaut mit `make -C firmware sim`. |
 | Server | Cloudflare Workers, Durable Objects, D1, R2 | Gleiche Plattform wie DoorSign. Ausgerollt über GitHub, nie vom eigenen Rechner. |
 | App | PWA (installierbare Web-App) | Gleicher Weg wie bei DoorSign. Läuft auf iPhone und iPad. |
 | Projektseite | Statische Seite auf Cloudflare Pages | Beschreibt das Projekt, zeigt die öffentliche Galerie. |
@@ -124,7 +124,7 @@ Plugins laufen nicht abgeschottet, deshalb sind sie abgesichert:
 ### Updates der Kern-Firmware
 Selten und nur durch den Maintainer. Über WLAN mit zwei Partitionen: Besteht ein neues Image seinen Selbsttest nicht, springt das Gerät von selbst auf die alte Version zurück.
 
-## 7. Fähigkeiten eines Geräts
+## 7. Geräte: Fähigkeiten und Verbindung
 
 Jedes Gerät meldet beim Koppeln ein Fähigkeitsprofil:
 
@@ -144,6 +144,23 @@ Jedes Gerät meldet beim Koppeln ein Fähigkeitsprofil:
 ```
 
 Der Server bietet damit nur passende Assets an. Günstigere Boards ohne PSRAM können voraussichtlich Skins und Skript-Apps, aber keine Plugins.
+
+### Verbindung und Koppeln
+
+Ein Gerät hält eine WebSocket-Verbindung zu `/api/device/ws?id=<Geräte-ID>` offen. Der Server gibt jedem Gerät ein eigenes Durable Object. Das beantwortet Keep-alive-Pings, ohne aufzuwachen, und schickt Änderungen sofort weiter.
+
+| Richtung | Nachricht | Bedeutung |
+|---|---|---|
+| Gerät → Server | `{"type":"hello","deviceId","secret","fw","caps","configVersion"}` | Erste Nachricht nach dem Verbinden. Das Gerät erzeugt seine ID und ein 256-Bit-Geheimnis beim ersten Start; der Server speichert nur einen Hash des Geheimnisses. |
+| Server → Gerät | `{"type":"pairing","code":"482913"}` | Unbekanntes Gerät: zeigt diesen Code. Codes gelten 10 Minuten und werden erneuert, solange das Gerät wartet. |
+| Server → Gerät | `{"type":"config","config":{…}}` | Gekoppelt: Besitzer, Sprache und Weckzeiten. Kommt nach hello und nach jeder Änderung. Das Gerät speichert sie, damit Weckzeiten ohne WLAN funktionieren. |
+| Gerät → Server | `{"type":"ring","alarmId","event"}` | `started`, `resumed`, `snoozed`, `dismissed`, `timeout`. Ein einmaliger Wecker wird nach dem Klingeln ausgeschaltet. |
+| Server → Gerät | `{"type":"unpaired"}` | Das Gerät vergisst seine Weckzeiten und fragt nach einem neuen Code. |
+| Server → Gerät | `{"type":"error","code":"auth"}` | Falsches Geheimnis, die Verbindung wird geschlossen. |
+
+Koppeln: Der Besitzer tippt den Code in die App. Zehn falsche Codes in 15 Minuten sperren weitere Versuche. Eltern können einen Wecker für ihr Kind koppeln.
+
+Das Format von `config` ist in `firmware/core/include/sb_config.h` und `server/src/devices.ts` festgelegt. Beide müssen sich zusammen ändern.
 
 ## 8. Kinder bauen mit Claude
 
@@ -180,9 +197,11 @@ Alles, was vom Board abhängt, liegt in `firmware/boards/<board>/`. Ein neues Bo
 ## 12. Aufbau des Repositorys
 
 ```
-firmware/        Kern, Skript-Laufzeit, Plugin-Lader
+firmware/        Firmware, reines C
+  core/          der geschützte Kern: Zeit, Weckzeiten, Klingeln, Konfiguration, Geräteoberfläche
   boards/        ein Ordner pro unterstütztem Board
-simulator/       Browser-Version der Geräteoberfläche
+  sim/           das „Board" für den Browser-Simulator (WebAssembly)
+  tests/         Tests für den Kern auf dem Rechner
 server/          Cloudflare Worker, Datenbankschema
 app/             PWA für iPhone und iPad
 website/         Projektseite und öffentliche Galerie

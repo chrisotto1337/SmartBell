@@ -1,0 +1,267 @@
+import { Hono, type Context } from "hono";
+import { canManageFor } from "../access";
+import { getMember, type MemberRow } from "../db";
+import {
+  configChanged,
+  getDevice,
+  isOnline,
+  listAlarms,
+  MAX_ALARMS,
+  notifyDevice,
+  SOUNDS,
+  type AlarmRow,
+  type DeviceRow,
+} from "../devices";
+import type { AppEnv } from "../env";
+import { requireSession } from "../session";
+import { DAY, newId, now } from "../util";
+import { readJson } from "./json";
+
+export const devices = new Hono<AppEnv>();
+
+devices.use("*", requireSession);
+
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+const MAX_FAILED_PAIRINGS = 10;
+const PAIRING_WINDOW = DAY / 96; // 15 minutes
+
+function alarmJson(a: AlarmRow) {
+  return {
+    id: a.id,
+    time: a.time,
+    days: a.days,
+    enabled: a.enabled === 1,
+    snooze: a.snooze,
+    sound: a.sound,
+    label: a.label,
+  };
+}
+
+async function deviceJson(c: Context<AppEnv>, d: DeviceRow, owner: MemberRow) {
+  return {
+    id: d.id,
+    name: d.name,
+    owner: { id: owner.id, nickname: owner.nickname },
+    firmware: d.firmware,
+    capabilities: d.capabilities ? JSON.parse(d.capabilities) : null,
+    pairedAt: d.paired_at,
+    lastSeenAt: d.last_seen_at,
+    online: await isOnline(c.env, d.id),
+  };
+}
+
+function utf8Length(s: string): number {
+  return new TextEncoder().encode(s).length;
+}
+
+function isValidName(v: unknown): v is string {
+  return typeof v === "string" && v.trim().length >= 1 && v.trim().length <= 40;
+}
+
+/** Loads a device the caller may manage, or null. */
+async function loadDevice(c: Context<AppEnv>, id: string) {
+  const device = await getDevice(c.env.DB, id);
+  if (!device) return null;
+  const owner = await getMember(c.env.DB, device.member_id);
+  if (!owner || !canManageFor(c.get("member"), owner)) return null;
+  return { device, owner };
+}
+
+// ---- Devices
+
+/** Own devices, or those of a family member the caller manages (?member=…). */
+devices.get("/", async (c) => {
+  const me = c.get("member");
+  const memberId = c.req.query("member") ?? me.id;
+  const owner = memberId === me.id ? me : await getMember(c.env.DB, memberId);
+  if (!owner || !canManageFor(me, owner)) return c.json({ error: "not_found" }, 404);
+  const { results } = await c.env.DB.prepare("SELECT * FROM devices WHERE member_id = ? ORDER BY paired_at")
+    .bind(owner.id)
+    .all<DeviceRow>();
+  return c.json({ devices: await Promise.all(results.map((d) => deviceJson(c, d, owner))) });
+});
+
+/** Pairs the device that shows this code, for the caller or a member they manage. */
+devices.post("/pair", async (c) => {
+  const me = c.get("member");
+  const body = await readJson<{ code?: unknown; name?: unknown; memberId?: unknown }>(c);
+  const code = typeof body?.code === "string" ? body.code.replace(/\s/g, "") : "";
+  const name = isValidName(body?.name) ? body.name.trim() : "SmartBell";
+  if (!/^\d{6}$/.test(code)) return c.json({ error: "invalid_input" }, 400);
+
+  const owner =
+    typeof body?.memberId === "string" && body.memberId !== me.id ? await getMember(c.env.DB, body.memberId) : me;
+  if (!owner || !canManageFor(me, owner)) return c.json({ error: "not_found" }, 404);
+
+  const db = c.env.DB;
+  const recent = await db
+    .prepare("SELECT COUNT(*) AS n FROM pairing_attempts WHERE member_id = ? AND at > ?")
+    .bind(me.id, now() - PAIRING_WINDOW)
+    .first<{ n: number }>();
+  if ((recent?.n ?? 0) >= MAX_FAILED_PAIRINGS) return c.json({ error: "too_many_attempts" }, 429);
+
+  const pairing = await db
+    .prepare("SELECT * FROM pairing_codes WHERE code = ? AND expires_at > ?")
+    .bind(code, now())
+    .first<{ device_id: string; secret_hash: string; capabilities: string | null; firmware: string | null }>();
+  if (!pairing) {
+    await db.prepare("INSERT INTO pairing_attempts (member_id, at) VALUES (?, ?)").bind(me.id, now()).run();
+    return c.json({ error: "pairing_code_invalid" }, 404);
+  }
+
+  const pairedAt = now();
+  await db.batch([
+    db.prepare("DELETE FROM pairing_codes WHERE code = ?").bind(code),
+    // A device that was paired before gets a fresh start.
+    db.prepare("DELETE FROM devices WHERE id = ?").bind(pairing.device_id),
+    db
+      .prepare(
+        "INSERT INTO devices (id, member_id, name, secret_hash, capabilities, firmware, config_version, paired_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      )
+      .bind(
+        pairing.device_id,
+        owner.id,
+        name,
+        pairing.secret_hash,
+        pairing.capabilities,
+        pairing.firmware,
+        pairedAt,
+        pairedAt,
+        pairedAt,
+      ),
+  ]);
+  await notifyDevice(c.env, pairing.device_id);
+  const device = (await getDevice(db, pairing.device_id))!;
+  return c.json({ device: await deviceJson(c, device, owner) }, 201);
+});
+
+devices.get("/:id", async (c) => {
+  const found = await loadDevice(c, c.req.param("id"));
+  if (!found) return c.json({ error: "not_found" }, 404);
+  const alarms = await listAlarms(c.env.DB, found.device.id);
+  return c.json({ device: await deviceJson(c, found.device, found.owner), alarms: alarms.map(alarmJson) });
+});
+
+devices.patch("/:id", async (c) => {
+  const found = await loadDevice(c, c.req.param("id"));
+  if (!found) return c.json({ error: "not_found" }, 404);
+  const body = await readJson<{ name?: unknown }>(c);
+  if (!isValidName(body?.name)) return c.json({ error: "invalid_input" }, 400);
+  await c.env.DB.prepare("UPDATE devices SET name = ? WHERE id = ?").bind(body.name.trim(), found.device.id).run();
+  return c.json({ ok: true });
+});
+
+/** Unpairs: the device forgets its alarms and shows a new pairing code. */
+devices.delete("/:id", async (c) => {
+  const found = await loadDevice(c, c.req.param("id"));
+  if (!found) return c.json({ error: "not_found" }, 404);
+  await c.env.DB.prepare("DELETE FROM devices WHERE id = ?").bind(found.device.id).run();
+  await notifyDevice(c.env, found.device.id);
+  return c.json({ ok: true });
+});
+
+// ---- Alarms
+
+type AlarmInput = { time: string; days: number; enabled: boolean; snooze: number; sound: string; label: string };
+
+/** Validates a full alarm (create) or the given fields (update). Returns null if invalid. */
+function parseAlarm(body: Record<string, unknown> | null, partial: boolean): Partial<AlarmInput> | null {
+  if (!body) return null;
+  const out: Partial<AlarmInput> = {};
+  const has = (k: string) => body[k] !== undefined;
+  if (has("time") || !partial) {
+    if (typeof body.time !== "string" || !TIME.test(body.time)) return null;
+    out.time = body.time;
+  }
+  if (has("days") || !partial) {
+    const days = body.days ?? 0;
+    if (typeof days !== "number" || !Number.isInteger(days) || days < 0 || days > 127) return null;
+    out.days = days;
+  }
+  if (has("enabled")) {
+    if (typeof body.enabled !== "boolean") return null;
+    out.enabled = body.enabled;
+  }
+  if (has("snooze")) {
+    if (typeof body.snooze !== "number" || !Number.isInteger(body.snooze) || body.snooze < 1 || body.snooze > 30) return null;
+    out.snooze = body.snooze;
+  }
+  if (has("sound")) {
+    if (typeof body.sound !== "string" || !(SOUNDS as readonly string[]).includes(body.sound)) return null;
+    out.sound = body.sound;
+  }
+  if (has("label")) {
+    if (typeof body.label !== "string" || utf8Length(body.label.trim()) > 47) return null;
+    out.label = body.label.trim();
+  }
+  return out;
+}
+
+devices.post("/:id/alarms", async (c) => {
+  const found = await loadDevice(c, c.req.param("id"));
+  if (!found) return c.json({ error: "not_found" }, 404);
+  const input = parseAlarm(await readJson<Record<string, unknown>>(c), false);
+  if (!input) return c.json({ error: "invalid_input" }, 400);
+  const count = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM alarms WHERE device_id = ?")
+    .bind(found.device.id)
+    .first<{ n: number }>();
+  if ((count?.n ?? 0) >= MAX_ALARMS) return c.json({ error: "too_many_alarms" }, 409);
+  const alarm: AlarmRow = {
+    id: newId(),
+    device_id: found.device.id,
+    time: input.time!,
+    days: input.days!,
+    enabled: input.enabled === false ? 0 : 1,
+    snooze: input.snooze ?? 9,
+    sound: input.sound ?? "chime",
+    label: input.label ?? "",
+    created_at: now(),
+    updated_at: now(),
+  };
+  await c.env.DB.prepare(
+    "INSERT INTO alarms (id, device_id, time, days, enabled, snooze, sound, label, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  )
+    .bind(alarm.id, alarm.device_id, alarm.time, alarm.days, alarm.enabled, alarm.snooze, alarm.sound, alarm.label, alarm.created_at, alarm.updated_at)
+    .run();
+  await configChanged(c.env, found.device.id);
+  return c.json({ alarm: alarmJson(alarm) }, 201);
+});
+
+devices.patch("/:id/alarms/:alarmId", async (c) => {
+  const found = await loadDevice(c, c.req.param("id"));
+  if (!found) return c.json({ error: "not_found" }, 404);
+  const alarm = await c.env.DB.prepare("SELECT * FROM alarms WHERE id = ? AND device_id = ?")
+    .bind(c.req.param("alarmId"), found.device.id)
+    .first<AlarmRow>();
+  if (!alarm) return c.json({ error: "not_found" }, 404);
+  const input = parseAlarm(await readJson<Record<string, unknown>>(c), true);
+  if (!input) return c.json({ error: "invalid_input" }, 400);
+  const next: AlarmRow = {
+    ...alarm,
+    ...(input.time !== undefined && { time: input.time }),
+    ...(input.days !== undefined && { days: input.days }),
+    ...(input.enabled !== undefined && { enabled: input.enabled ? 1 : 0 }),
+    ...(input.snooze !== undefined && { snooze: input.snooze }),
+    ...(input.sound !== undefined && { sound: input.sound }),
+    ...(input.label !== undefined && { label: input.label }),
+    updated_at: now(),
+  };
+  await c.env.DB.prepare(
+    "UPDATE alarms SET time = ?, days = ?, enabled = ?, snooze = ?, sound = ?, label = ?, updated_at = ? WHERE id = ?",
+  )
+    .bind(next.time, next.days, next.enabled, next.snooze, next.sound, next.label, next.updated_at, next.id)
+    .run();
+  await configChanged(c.env, found.device.id);
+  return c.json({ alarm: alarmJson(next) });
+});
+
+devices.delete("/:id/alarms/:alarmId", async (c) => {
+  const found = await loadDevice(c, c.req.param("id"));
+  if (!found) return c.json({ error: "not_found" }, 404);
+  const result = await c.env.DB.prepare("DELETE FROM alarms WHERE id = ? AND device_id = ?")
+    .bind(c.req.param("alarmId"), found.device.id)
+    .run();
+  if (result.meta.changes === 0) return c.json({ error: "not_found" }, 404);
+  await configChanged(c.env, found.device.id);
+  return c.json({ ok: true });
+});
