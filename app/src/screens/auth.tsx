@@ -27,6 +27,7 @@ export function LoginScreen({ onSignedIn }: { onSignedIn: () => void }) {
       </button>
       <Notice error={error} />
       <p class="quiet">{t("login.noAccount")}</p>
+      <a href="/welcome/" class="quiet">{t("login.about")}</a>
     </Screen>
   );
 }

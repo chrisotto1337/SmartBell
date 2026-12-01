@@ -26,7 +26,7 @@ Abgeschottete Skript-Laufzeit, Schnittstelle zum Kern, Rechte, Regeln für Claud
 
 **Fertig, wenn:** ein Kind gemeinsam mit Claude eine kleine App baut, ohne selbst Code zu schreiben, und sie nach Freigabe auf seinem Simulator läuft.
 
-### M5 Projektseite und Galerie
+### M5 Projektseite und Galerie (gebaut)
 Projektseite, die SmartBell beschreibt, mit einer Galerie öffentlicher Skins und Apps (nur Spitznamen).
 
 **Fertig, wenn:** die Seite online ist und die öffentlichen Skins und Apps vom Server zeigt.

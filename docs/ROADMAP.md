@@ -26,7 +26,7 @@ Script runtime in a sandbox, core API, permissions, rules for Claude in kid sess
 
 **Done when:** a kid builds a small app together with Claude, without writing code themselves, and it runs on their simulator after approval.
 
-### M5 Website and gallery
+### M5 Website and gallery (built)
 Project website describing SmartBell, with a gallery of public skins and apps (nicknames only).
 
 **Done when:** the website is live and shows the public skins and apps from the server.
