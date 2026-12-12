@@ -4,6 +4,14 @@
 
 SmartBell deploys itself from GitHub to Cloudflare. You only do this once.
 
+**On Windows, one script does steps 1 to 3:** `scripts/smartbell-server.ps1` logs in to GitHub, opens Cloudflare's token page already filled in (you only create and copy the token), stores the secrets, merges the open pull requests after asking, waits for the deploy and can flash the clock with the server address afterwards (with `firmware/tools/smartbell-windows.ps1` in the same folder):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\smartbell-server.ps1
+```
+
+The setup code for step 4 lands on your desktop as `SmartBell-Einrichtungscode.txt`.
+
 ## 1. Cloudflare API token
 
 In the Cloudflare dashboard: **My Profile → API Tokens → Create Token**.
