@@ -4,6 +4,14 @@
 
 SmartBell rollt sich selbst von GitHub zu Cloudflare aus. Das richtest du nur einmal ein.
 
+**Unter Windows erledigt ein Skript die Schritte 1 bis 3:** `scripts/smartbell-server.ps1` meldet dich bei GitHub an, öffnet Cloudflares Schlüssel-Seite fertig ausgefüllt (du klickst nur auf Erstellen und kopierst den Schlüssel), speichert die Secrets, mergt nach Rückfrage die offenen Pull Requests, wartet auf das Ausrollen und kann danach den Wecker mit der Serveradresse neu aufspielen (mit `firmware/tools/smartbell-windows.ps1` im selben Ordner):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\smartbell-server.ps1
+```
+
+Den Einrichtungscode für Schritt 4 legt es als `SmartBell-Einrichtungscode.txt` auf den Desktop.
+
 ## 1. Cloudflare-API-Token
 
 Im Cloudflare-Dashboard: **My Profile → API Tokens → Create Token**.
