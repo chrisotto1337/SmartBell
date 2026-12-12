@@ -6,6 +6,16 @@ Das Zielboard: runder 1,75-Zoll-AMOLED (466 × 466, CO5300), Touch CST9217, Laut
 
 **Stand:** baut in der CI (ESP-IDF 5.4). Die Pins stammen aus Waveshares eigener Konfiguration für das 1.75C. Auf dem Board lief es noch nicht.
 
+## Windows: ein Skript macht alles
+
+`firmware/tools/smartbell-windows.ps1` installiert Git, Python und ESP-IDF, holt SmartBell, fragt nach WLAN-Name und Passwort, sichert die Werks-Firmware, baut, spielt auf und zeigt das Protokoll des Weckers. Datei speichern, PowerShell (nicht als Administrator) in ihrem Ordner öffnen und ausführen:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\smartbell-windows.ps1
+```
+
+Der erste Lauf dauert 20 bis 40 Minuten und braucht etwa 4 GB in `C:\esp`. Spätere Läufe aktualisieren und spielen in wenigen Minuten neu auf. `-NewWifi` fragt das WLAN neu ab, `-Server <adresse>` setzt den Server, `-Port COM5` überspringt die Suche. Das WLAN-Passwort bleibt in `sdkconfig.wifi` auf deinem Rechner, git ignoriert die Datei.
+
 ## Aufspielen mit Visual Studio Code
 
 Einmalig einrichten:

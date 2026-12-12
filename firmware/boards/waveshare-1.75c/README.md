@@ -6,6 +6,16 @@ The target board: 1.75-inch round AMOLED (466 × 466, CO5300), CST9217 touch, ES
 
 **Status:** builds in CI (ESP-IDF 5.4). Pins come from Waveshare's own 1.75C configuration. Not yet run on the board.
 
+## Windows: one script does everything
+
+`firmware/tools/smartbell-windows.ps1` installs Git, Python and ESP-IDF, fetches SmartBell, asks for Wi-Fi name and password, saves the factory firmware, builds, flashes and shows the clock's log. Save the file, open PowerShell (not as administrator) in its folder and run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\smartbell-windows.ps1
+```
+
+The first run takes 20 to 40 minutes and about 4 GB in `C:\esp`. Later runs update and flash again in a few minutes. `-NewWifi` asks for Wi-Fi again, `-Server <host>` sets the server, `-Port COM5` skips the search. The Wi-Fi password stays in `sdkconfig.wifi` on your computer, which git ignores.
+
 ## Flashing with Visual Studio Code
 
 One-time setup:
