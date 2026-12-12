@@ -26,6 +26,26 @@ param(
 $ErrorActionPreference = "Stop"
 $Steps = 7
 
+# Everything shown here also goes into a log file on the Desktop, so an error
+# can be read even if the window is gone.
+$LogFile = Join-Path ([Environment]::GetFolderPath("Desktop")) "SmartBell-Server-Log.txt"
+try { Start-Transcript -Path $LogFile -Force | Out-Null } catch { }
+
+# Never close the window without letting you read what happened.
+function Done([int]$code) {
+    try { Stop-Transcript | Out-Null } catch { }
+    Write-Host ""
+    if ($code -ne 0) { Write-Host "Das Protokoll liegt auf dem Desktop: SmartBell-Server-Log.txt" -ForegroundColor Yellow }
+    Read-Host "Enter druecken zum Schliessen" | Out-Null
+    exit $code
+}
+trap {
+    Write-Host ""
+    Write-Host "Unerwarteter Fehler: $($_.Exception.Message)" -ForegroundColor Red
+    Write-Host "Stelle: $($_.InvocationInfo.PositionMessage)" -ForegroundColor Red
+    Done 1
+}
+
 function Say([int]$n, [string]$text) {
     Write-Host ""
     Write-Host "[$n/$Steps] $text" -ForegroundColor Cyan
@@ -34,7 +54,7 @@ function Info([string]$text) { Write-Host "      $text" }
 function Fail([string]$text) {
     Write-Host ""
     Write-Host "Abbruch: $text" -ForegroundColor Red
-    exit 1
+    Done 1
 }
 function Has([string]$command) { return [bool](Get-Command $command -ErrorAction SilentlyContinue) }
 function Update-Path {
@@ -47,6 +67,7 @@ function Ask-Yes([string]$question) {
 
 # gh with a check of its exit code; output comes back as text.
 function Gh([string[]]$arguments) {
+    $ErrorActionPreference = "Continue" # gh writes notes to stderr; only the exit code counts
     $out = & gh @arguments
     if ($LASTEXITCODE -ne 0) { Fail "'gh $($arguments -join ' ')' ist fehlgeschlagen." }
     return ($out -join "`n")
@@ -87,9 +108,14 @@ try {
     $loggedIn = $false # gh reports "not logged in" on stderr
 }
 if (-not $loggedIn) {
-    Info "Gleich oeffnet sich der Browser. Gib dort den Code ein, den GitHub hier anzeigt, und bestaetige."
+    Info "GitHub zeigt gleich einen Code (XXXX-XXXX). Merke ihn dir, druecke Enter,"
+    Info "im Browser den Code eingeben und 'Authorize' bestaetigen. Fragen hier mit Enter beantworten."
+    # gh writes its prompts to stderr; with "Stop" Windows PowerShell can treat that as an error.
+    $ErrorActionPreference = "Continue"
     & gh auth login --hostname github.com --git-protocol https --web
-    if ($LASTEXITCODE -ne 0) { Fail "Die Anmeldung bei GitHub hat nicht geklappt." }
+    $loginCode = $LASTEXITCODE
+    $ErrorActionPreference = "Stop"
+    if ($loginCode -ne 0) { Fail "Die Anmeldung bei GitHub hat nicht geklappt (Code $loginCode). Starte das Skript erneut." }
 }
 $null = Gh @("repo", "view", $Repo, "--json", "name")
 Info "Angemeldet, Zugriff auf $Repo ist da."
@@ -176,10 +202,12 @@ if ($SkipMerge) {
         foreach ($pr in $chain) {
             if ($pr.baseRefName -ne "main") { $null = Gh @("pr", "edit", "$($pr.number)", "--repo", $Repo, "--base", "main") }
             $merged = $false
+            $ErrorActionPreference = "Continue"
             for ($try = 1; $try -le 12 -and -not $merged; $try++) {
                 & gh pr merge "$($pr.number)" --repo $Repo --merge
                 if ($LASTEXITCODE -eq 0) { $merged = $true } else { Start-Sleep -Seconds 10 } # GitHub may still be checking
             }
+            $ErrorActionPreference = "Stop"
             if (-not $merged) { Fail "#$($pr.number) liess sich nicht mergen. Auf GitHub nachsehen, dann das Skript erneut starten." }
             Info "#$($pr.number) uebernommen."
         }
@@ -198,13 +226,16 @@ for ($i = 0; $i -lt 30 -and -not $runId; $i++) {
 if (-not $runId) {
     Fail "Kein Lauf fuer main gefunden. Auf GitHub unter 'Actions' nachsehen."
 }
+$ErrorActionPreference = "Continue"
 & gh run watch "$runId" --repo $Repo --exit-status --interval 15
-if ($LASTEXITCODE -ne 0) {
+$watchCode = $LASTEXITCODE
+$ErrorActionPreference = "Stop"
+if ($watchCode -ne 0) {
     Write-Host ""
     Write-Host "Das Ausrollen ist fehlgeschlagen. Haeufigste Ursache: dem Cloudflare-Schluessel fehlt eine Berechtigung" -ForegroundColor Yellow
     Write-Host "(Workers Scripts: Edit, D1: Edit, Account Settings: Read, Workers AI: Read). Den Schluessel bei Cloudflare" -ForegroundColor Yellow
     Write-Host "ergaenzen und das Skript mit -SkipMerge erneut starten. Details: gh run view $runId --repo $Repo --log-failed" -ForegroundColor Yellow
-    exit 1
+    Done 1
 }
 $online = $false
 for ($i = 0; $i -lt 12 -and -not $online; $i++) {
@@ -231,3 +262,4 @@ if (Test-Path $flash) {
     Info "Wecker neu aufspielen: powershell -ExecutionPolicy Bypass -File .\smartbell-windows.ps1 -Server $serverHost"
 }
 Info "Danach zeigt der Wecker einen Code. In der App: 'Wecker verbinden' und den Code eingeben."
+Done 0
