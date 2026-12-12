@@ -37,10 +37,15 @@ static bool read_point(int32_t *x, int32_t *y) {
 static void read_touch(lv_indev_t *indev, lv_indev_data_t *data) {
     (void)indev;
     static int32_t last_x, last_y;
+    static bool was_pressed;
     if (read_point(&last_x, &last_y)) {
         data->state = LV_INDEV_STATE_PRESSED;
         sb_core_touch(); /* lights the screen up at night */
+        /* One line per tap, to check position and direction on a new board. */
+        if (!was_pressed) ESP_LOGI(TAG, "tap at %ld,%ld", (long)last_x, (long)last_y);
+        was_pressed = true;
     } else {
+        was_pressed = false;
         data->state = LV_INDEV_STATE_RELEASED;
     }
     data->point.x = last_x;
@@ -61,6 +66,10 @@ void touch_init(void) {
         .scl_speed_hz = 400000,
     };
     ESP_ERROR_CHECK(i2c_master_bus_add_device(board_i2c, &cfg, &dev));
+    /* The CST9217 now and then refuses a read while it scans (about one in a hundred
+     * polls on the first board). The next poll 30 ms later works, so the driver's
+     * error lines are only noise. Every I2C caller here checks its own result. */
+    esp_log_level_set("i2c.master", ESP_LOG_NONE);
 
     lv_indev_t *indev = lv_indev_create();
     lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);
