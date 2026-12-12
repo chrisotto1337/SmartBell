@@ -58,7 +58,7 @@ Use npm 11 (`npm install -g npm@11`). npm 10 fails on this dependency tree.
 | Tests (server, real WebAuthn crypto with a software passkey) | `npm test` |
 | Firmware core tests (gcc, with sanitizers) | `npm run test:firmware` |
 | Simulator WebAssembly (needs zig) | `npm run sim`, then open `/sim/` |
-| Firmware for the Waveshare 1.43C (needs ESP-IDF 5.4) | see `firmware/boards/waveshare-1.43c/README.md` |
+| Firmware (needs ESP-IDF 5.4) | `firmware/boards/waveshare-1.75c/README.md` (target board, VS Code steps) or `waveshare-1.43c/` (prototype); shared board code in `firmware/boards/common/` |
 | Local server + app on http://localhost:8787 | `npm run dev` (needs `server/.dev.vars` with `SETUP_TOKEN=...`; runs without Workers AI) |
 | App with hot reload (proxies `/api` to 8787) | `npm run dev -w app` |
 

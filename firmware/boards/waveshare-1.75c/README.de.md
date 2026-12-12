@@ -1,0 +1,41 @@
+# Waveshare ESP32-S3-Touch-AMOLED-1.75C
+
+> English version: [README.md](README.md)
+
+Das Zielboard: runder 1,75-Zoll-AMOLED (466 × 466, CO5300), Touch CST9217, Lautsprecher-Codec ES8311, Mikrofone über ES7210, Power-Chip AXP2101 mit Akku-Ladung. In diesem Ordner liegt nur, was an diesem Board besonders ist: `board.h` (Pins), `touch.c` und `battery.c`. Alles andere teilt es sich mit dem 1.43C in `../common/`.
+
+**Stand:** baut in der CI (ESP-IDF 5.4). Die Pins stammen aus Waveshares eigener Konfiguration für das 1.75C. Auf dem Board lief es noch nicht.
+
+## Aufspielen mit Visual Studio Code
+
+Einmalig einrichten:
+
+1. [Visual Studio Code](https://code.visualstudio.com/) installieren, darin die Erweiterung **ESP-IDF** von Espressif.
+2. Die Einrichtung der Erweiterung starten (**ESP-IDF: Configure ESP-IDF Extension**), **Express** wählen und ESP-IDF **v5.4.2**. Das dauert eine Weile.
+3. Dieses Repository klonen (in VS Code: **Git: Clone**) und auf den Branch mit diesem Board wechseln, solange er nicht gemergt ist.
+4. Einmal in einem Terminal im Repository: `./firmware/third_party/fetch.sh` (unter Windows in Git Bash). Das holt LVGL, cJSON und Lua.
+
+Jedes Mal:
+
+5. **Datei → Ordner öffnen** und `firmware/boards/waveshare-1.75c` öffnen. Es muss dieser Ordner sein, nicht das ganze Repository.
+6. In der Statusleiste unten (oder mit `Strg/Cmd+Umschalt+P`):
+   - **ESP-IDF: Set Espressif Device Target** → `esp32s3`, über eingebautes USB-JTAG.
+   - **ESP-IDF: Select Port to Use** → das Board (macOS `/dev/cu.usbmodem…`, Windows `COM…`).
+   - **ESP-IDF: SDK Configuration Editor**, Abschnitt **SmartBell**: WLAN-Name, WLAN-Passwort, Server und Zeitzone. Speichern. Das landet in `sdkconfig`, das git ignoriert. Nie committen.
+7. **ESP-IDF: Build, Flash and Monitor** (das Flammen-Symbol). Der erste Build dauert einige Minuten.
+
+Startet das Flashen nicht: **BOOT** gedrückt halten, kurz **RESET** drücken, **BOOT** loslassen, erneut flashen, danach **RESET** drücken.
+
+## Zurück zur Werks-Firmware
+
+Waveshare stellt sie bereit: in [waveshareteam/ESP32-S3-Touch-AMOLED-1.75C](https://github.com/waveshareteam/ESP32-S3-Touch-AMOLED-1.75C), Ordner `firmware`, die Datei mit `FactoryOnly` im Namen. Wer vor dem ersten Flashen eine eigene Kopie will, im **ESP-IDF: Open ESP-IDF Terminal**:
+
+```sh
+esptool.py -p <port> read_flash 0 ALL werks-backup.bin
+```
+
+## Was beim ersten Start zu prüfen ist
+
+- Die Uhrzeit erscheint nach dem WLAN. Touch: auf die Uhrzeit tippen; ohne Apps öffnet sich noch nichts, das ist richtig so.
+- Der serielle Monitor zeigt `CST9217 touch ready` und `AXP2101 ready`. Reagiert der Touch gespiegelt, in `touch.c` die Achsen umdrehen.
+- Ohne ausgerollten Server zeigt der Wecker die Uhrzeit und bleibt offline. Koppeln und Weckzeiten aus der App brauchen den Server (`docs/SETUP.de.md`), danach dessen Adresse in den SmartBell-Einstellungen.
