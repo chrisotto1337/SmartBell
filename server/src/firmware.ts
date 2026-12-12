@@ -7,6 +7,7 @@
 /** Board id (capabilities.board) to release asset name. */
 const ASSETS: Record<string, string> = {
   "waveshare-esp32-s3-touch-amoled-1.43c": "smartbell-waveshare-1.43c.bin",
+  "waveshare-esp32-s3-touch-amoled-1.75c": "smartbell-waveshare-1.75c.bin",
 };
 
 interface Release {

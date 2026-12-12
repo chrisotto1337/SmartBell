@@ -26,7 +26,7 @@ static void battery_init(void) {
     ESP_LOGI(TAG, "battery ADC ready");
 }
 
-int battery_millivolts(void) {
+static int battery_millivolts(void) {
     if (!ready) battery_init();
     if (!unit) return 0;
     int sum = 0;
@@ -40,4 +40,14 @@ int battery_millivolts(void) {
         }
     }
     return sum / 8 * BAT_DIVIDER;
+}
+
+/* A LiPo cell from 3.3 V (empty for the clock) to 4.15 V (full). */
+bool board_battery(int *percent, bool *charging) {
+    const int mv = battery_millivolts();
+    if (mv < 2500) return false; /* no battery */
+    const int p = (mv - 3300) * 100 / (4150 - 3300);
+    *percent = p < 0 ? 0 : p > 100 ? 100 : p;
+    *charging = false; /* the 1.43C has no charge status pin we know of */
+    return true;
 }

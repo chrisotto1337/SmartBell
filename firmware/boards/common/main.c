@@ -1,5 +1,5 @@
 /*
- * SmartBell on the Waveshare ESP32-S3-Touch-AMOLED-1.43C.
+ * SmartBell on Waveshare ESP32-S3 round AMOLED boards (shared code, pins in board.h).
  *
  * One task runs everything that touches the core and LVGL. Network events
  * arrive through a queue, so the core never runs on two threads.

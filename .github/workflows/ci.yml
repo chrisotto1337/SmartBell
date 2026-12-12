@@ -39,10 +39,14 @@ jobs:
         run: node plugins/tools/selftest.mjs
 
   firmware:
-    name: Firmware (Waveshare 1.43C)
+    name: Firmware (${{ matrix.board }})
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        board: [waveshare-1.43c, waveshare-1.75c]
     steps:
       - uses: actions/checkout@v4
       - run: ./firmware/third_party/fetch.sh
@@ -59,27 +63,27 @@ jobs:
         with:
           esp_idf_version: v5.4.2
           target: esp32s3
-          path: firmware/boards/waveshare-1.43c
+          path: firmware/boards/${{ matrix.board }}
           command: idf.py -DSMARTBELL_VERSION=${{ steps.version.outputs.version }} build > build.log 2>&1 || (tail -60 build.log; exit 1)
       # Build errors as annotations, so they show up on the pull request.
       - name: Report build errors
         if: failure()
         run: |
-          grep -E "error:|Error |FAILED|undefined reference" firmware/boards/waveshare-1.43c/build.log | head -45 | while IFS= read -r line; do
+          grep -E "error:|Error |FAILED|undefined reference" firmware/boards/${{ matrix.board }}/build.log | head -45 | while IFS= read -r line; do
             echo "::error::${line//%/%25}"
           done
       - name: Collect firmware
-        run: cp firmware/boards/waveshare-1.43c/build/smartbell.bin smartbell-waveshare-1.43c.bin
+        run: cp firmware/boards/${{ matrix.board }}/build/smartbell.bin smartbell-${{ matrix.board }}.bin
       - uses: actions/upload-artifact@v4
         with:
-          name: smartbell-waveshare-1.43c
-          path: smartbell-waveshare-1.43c.bin
+          name: smartbell-${{ matrix.board }}
+          path: smartbell-${{ matrix.board }}.bin
       # A tag firmware-vX.Y.Z publishes a release; clocks find it and update themselves.
       - name: Release
         if: startsWith(github.ref, 'refs/tags/firmware-v')
         uses: softprops/action-gh-release@v2
         with:
-          files: smartbell-waveshare-1.43c.bin
+          files: smartbell-${{ matrix.board }}.bin
 
   plugins:
     name: Plugin ${{ matrix.plugin }}
