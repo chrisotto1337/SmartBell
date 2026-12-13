@@ -66,9 +66,9 @@ function Ask-Yes([string]$question) {
 }
 
 # gh with a check of its exit code; output comes back as text.
-function Gh([string[]]$arguments) {
+function Invoke-GitHub([string[]]$arguments) {
     $ErrorActionPreference = "Continue" # gh writes notes to stderr; only the exit code counts
-    $out = & gh @arguments
+    $out = & gh.exe @arguments
     if ($LASTEXITCODE -ne 0) { Fail "'gh $($arguments -join ' ')' ist fehlgeschlagen." }
     return ($out -join "`n")
 }
@@ -89,20 +89,20 @@ Write-Host "SmartBell-Server einrichten fuer $Repo" -ForegroundColor Green
 
 # ---------------------------------------------------------------------------
 Say 1 "GitHub-Anmeldung"
-if (-not (Has "gh")) {
+if (-not (Has "gh.exe")) {
     if (-not (Has "winget")) { Fail "winget fehlt. Installiere im Microsoft Store den 'App-Installer' und starte erneut." }
     Info "Installiere die GitHub CLI (Windows fragt eventuell nach Erlaubnis) ..."
     & winget install --id GitHub.cli -e --source winget --accept-package-agreements --accept-source-agreements
     Update-Path
-    if (-not (Has "gh")) {
+    if (-not (Has "gh.exe")) {
         $ghDir = "C:\Program Files\GitHub CLI"
         if (Test-Path $ghDir) { $env:Path = "$ghDir;$env:Path" }
     }
-    if (-not (Has "gh")) { Fail "Die GitHub CLI ist nicht verfuegbar. PowerShell neu oeffnen und das Skript erneut starten." }
+    if (-not (Has "gh.exe")) { Fail "Die GitHub CLI ist nicht verfuegbar. PowerShell neu oeffnen und das Skript erneut starten." }
 }
 $loggedIn = $false
 try {
-    & gh auth status --hostname github.com *> $null
+    & gh.exe auth status --hostname github.com *> $null
     $loggedIn = $LASTEXITCODE -eq 0
 } catch {
     $loggedIn = $false # gh reports "not logged in" on stderr
@@ -112,12 +112,12 @@ if (-not $loggedIn) {
     Info "im Browser den Code eingeben und 'Authorize' bestaetigen. Fragen hier mit Enter beantworten."
     # gh writes its prompts to stderr; with "Stop" Windows PowerShell can treat that as an error.
     $ErrorActionPreference = "Continue"
-    & gh auth login --hostname github.com --git-protocol https --web
+    & gh.exe auth login --hostname github.com --git-protocol https --web
     $loginCode = $LASTEXITCODE
     $ErrorActionPreference = "Stop"
     if ($loginCode -ne 0) { Fail "Die Anmeldung bei GitHub hat nicht geklappt (Code $loginCode). Starte das Skript erneut." }
 }
-$null = Gh @("repo", "view", $Repo, "--json", "name")
+$null = Invoke-GitHub @("repo", "view", $Repo, "--json", "name")
 Info "Angemeldet, Zugriff auf $Repo ist da."
 
 # ---------------------------------------------------------------------------
@@ -163,9 +163,9 @@ Say 4 "Secrets bei GitHub speichern"
 $bytes = New-Object byte[] 24
 [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
 $setupCode = ([Convert]::ToBase64String($bytes) -replace '[+/=]', '').Substring(0, 24)
-$null = Gh @("secret", "set", "CLOUDFLARE_API_TOKEN", "--repo", $Repo, "--body", $cfToken)
-$null = Gh @("secret", "set", "CLOUDFLARE_ACCOUNT_ID", "--repo", $Repo, "--body", $account.id)
-$null = Gh @("secret", "set", "SMARTBELL_SETUP_TOKEN", "--repo", $Repo, "--body", $setupCode)
+$null = Invoke-GitHub @("secret", "set", "CLOUDFLARE_API_TOKEN", "--repo", $Repo, "--body", $cfToken)
+$null = Invoke-GitHub @("secret", "set", "CLOUDFLARE_ACCOUNT_ID", "--repo", $Repo, "--body", $account.id)
+$null = Invoke-GitHub @("secret", "set", "SMARTBELL_SETUP_TOKEN", "--repo", $Repo, "--body", $setupCode)
 $codeFile = Join-Path ([Environment]::GetFolderPath("Desktop")) "SmartBell-Einrichtungscode.txt"
 Set-Content -Path $codeFile -Value @(
     "SmartBell-Einrichtungscode (nur einmal noetig, beim Anlegen der ersten Familie):",
@@ -181,7 +181,7 @@ Say 5 "Pull Requests nach main mergen"
 if ($SkipMerge) {
     Info "Uebersprungen."
 } else {
-    $open = Gh @("pr", "list", "--repo", $Repo, "--state", "open", "--limit", "50", "--json", "number,title,headRefName,baseRefName") | ConvertFrom-Json
+    $open = Invoke-GitHub @("pr", "list", "--repo", $Repo, "--state", "open", "--limit", "50", "--json", "number,title,headRefName,baseRefName") | ConvertFrom-Json
     # The pull requests build on each other: start at the one that targets main, then follow the chain.
     $chain = @()
     $base = "main"
@@ -200,11 +200,11 @@ if ($SkipMerge) {
             Fail "Nichts gemergt. Die Secrets sind gespeichert; starte das Skript spaeter erneut."
         }
         foreach ($pr in $chain) {
-            if ($pr.baseRefName -ne "main") { $null = Gh @("pr", "edit", "$($pr.number)", "--repo", $Repo, "--base", "main") }
+            if ($pr.baseRefName -ne "main") { $null = Invoke-GitHub @("pr", "edit", "$($pr.number)", "--repo", $Repo, "--base", "main") }
             $merged = $false
             $ErrorActionPreference = "Continue"
             for ($try = 1; $try -le 12 -and -not $merged; $try++) {
-                & gh pr merge "$($pr.number)" --repo $Repo --merge
+                & gh.exe pr merge "$($pr.number)" --repo $Repo --merge
                 if ($LASTEXITCODE -eq 0) { $merged = $true } else { Start-Sleep -Seconds 10 } # GitHub may still be checking
             }
             $ErrorActionPreference = "Stop"
@@ -216,10 +216,10 @@ if ($SkipMerge) {
 
 # ---------------------------------------------------------------------------
 Say 6 "Warten, bis GitHub den Server ausgerollt hat (etwa 5 bis 10 Minuten)"
-$mainSha = Gh @("api", "repos/$Repo/commits/main", "--jq", ".sha")
+$mainSha = Invoke-GitHub @("api", "repos/$Repo/commits/main", "--jq", ".sha")
 $runId = $null
 for ($i = 0; $i -lt 30 -and -not $runId; $i++) {
-    $runs = Gh @("run", "list", "--repo", $Repo, "--branch", "main", "--event", "push", "--limit", "10", "--json", "databaseId,headSha") | ConvertFrom-Json
+    $runs = Invoke-GitHub @("run", "list", "--repo", $Repo, "--branch", "main", "--event", "push", "--limit", "10", "--json", "databaseId,headSha") | ConvertFrom-Json
     $run = @($runs | Where-Object { $_.headSha -eq $mainSha.Trim() }) | Select-Object -First 1
     if ($run) { $runId = $run.databaseId } else { Start-Sleep -Seconds 10 }
 }
@@ -227,7 +227,7 @@ if (-not $runId) {
     Fail "Kein Lauf fuer main gefunden. Auf GitHub unter 'Actions' nachsehen."
 }
 $ErrorActionPreference = "Continue"
-& gh run watch "$runId" --repo $Repo --exit-status --interval 15
+& gh.exe run watch "$runId" --repo $Repo --exit-status --interval 15
 $watchCode = $LASTEXITCODE
 $ErrorActionPreference = "Stop"
 if ($watchCode -ne 0) {
