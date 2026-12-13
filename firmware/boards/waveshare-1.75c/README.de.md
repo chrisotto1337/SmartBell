@@ -31,7 +31,7 @@ Jedes Mal:
 6. In der Statusleiste unten (oder mit `Strg/Cmd+Umschalt+P`):
    - **ESP-IDF: Set Espressif Device Target** → `esp32s3`, über eingebautes USB-JTAG.
    - **ESP-IDF: Select Port to Use** → das Board (macOS `/dev/cu.usbmodem…`, Windows `COM…`).
-   - **ESP-IDF: SDK Configuration Editor**, Abschnitt **SmartBell**: WLAN-Name, WLAN-Passwort, Server und Zeitzone. Speichern. Das landet in `sdkconfig`, das git ignoriert. Nie committen.
+   - **ESP-IDF: SDK Configuration Editor**, Abschnitt **SmartBell**: Server und Zeitzone. Speichern. Das landet in `sdkconfig`, das git ignoriert. Nie committen. Das WLAN richtest du am Wecker selbst ein (oder in der App); WLAN-Name und Passwort hier sind freiwillig und kommen nur als Profil dazu.
 7. **ESP-IDF: Build, Flash and Monitor** (das Flammen-Symbol). Der erste Build dauert einige Minuten.
 
 Das Board hat nur zwei Tasten, **PWR** und **BOOT**, kein RESET. Meldet das Flashen „port is busy“, belegt ein anderes Programm (etwa ein noch offener Monitor) den Anschluss: schließen. Startet das Flashen trotzdem nicht: **BOOT** gedrückt halten, USB-Kabel ab- und wieder anstecken (mit Akku vorher **PWR** lange drücken zum Ausschalten), **BOOT** loslassen, erneut flashen, danach USB einmal ab- und anstecken.
@@ -46,6 +46,7 @@ esptool.py -p <port> read_flash 0 ALL werks-backup.bin
 
 ## Was beim ersten Start zu prüfen ist
 
-- Die Uhrzeit erscheint nach dem WLAN. Touch: auf die Uhrzeit tippen; ohne Apps öffnet sich noch nichts, das ist richtig so.
+- Ohne WLAN zeigt der Wecker „Verbinde …“ mit einem Knopf **WLAN**: Netz auswählen, Passwort auf der Tastatur tippen. Später: auf die Uhrzeit tippen, dann **WLAN**. Bis zu 10 Netze; der Wecker nimmt das dort gewählte.
+- Beim ersten Start schreibt der Wecker ein zufälliges Geheimnis in einen freien eFuse-Schlüsselplatz (einmalig, dauerhaft; im Protokoll steht `wrote the Wi-Fi key into eFuse`). Damit sind die WLAN-Passwörter verschlüsselt. Aufspielen per USB und die Werksfirmware gehen weiter.
 - Der serielle Monitor zeigt `CST9217 touch ready` und `AXP2101 ready`. Reagiert der Touch gespiegelt, in `touch.c` die Achsen umdrehen.
 - Ohne ausgerollten Server zeigt der Wecker die Uhrzeit und bleibt offline. Koppeln und Weckzeiten aus der App brauchen den Server (`docs/SETUP.de.md`), danach dessen Adresse in den SmartBell-Einstellungen.

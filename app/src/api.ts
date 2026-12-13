@@ -51,6 +51,7 @@ export interface Device {
   apps: { id: string; name: string }[];
   night: Night;
   battery: { percent: number; charging: boolean; at: number } | null;
+  wifi: WifiState;
   plugins: {
     supported: boolean;
     installed: { name: string; version: string; title: string }[];
@@ -209,6 +210,19 @@ function deviceLabel(): string {
   return "Browser";
 }
 
+export interface WifiProfile {
+  ssid: string;
+  active: boolean;
+  onClock: boolean;
+  pending: "add" | "remove" | null;
+}
+export interface WifiState {
+  max: number;
+  reportedAt: number | null;
+  canAdd: boolean;
+  profiles: WifiProfile[];
+}
+
 export const api = {
   me: () => call<Me>("GET", "/me"),
   setLocale: (locale: Locale) => call<{ member: Member }>("PATCH", "/me", { locale }),
@@ -271,6 +285,8 @@ export const api = {
     call<{ results: { name: string; version?: string; result: string }[] }>("POST", "/admin/plugins/sync"),
   withdrawPlugin: (name: string) => call("DELETE", `/admin/plugins/${encodeURIComponent(name)}`),
   setNight: (id: string, night: Night) => call("PATCH", `/devices/${id}`, { night }),
+  addWifi: (id: string, ssid: string, password: string) => call("POST", `/devices/${id}/wifi`, { ssid, password }),
+  removeWifi: (id: string, ssid: string) => call("DELETE", `/devices/${id}/wifi?ssid=${encodeURIComponent(ssid)}`),
   setDeviceSkin: (id: string, skinId: string | null) => call("PATCH", `/devices/${id}`, { skinId }),
 
   skins: () => call<{ mine: Skin[]; family: Skin[]; gallery: Skin[] }>("GET", "/skins"),

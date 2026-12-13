@@ -1,5 +1,15 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { api, type Alarm, type AlarmInput, type AlarmMusic, type Device, type Night, type Plugin, type Sound } from "../api";
+import {
+  api,
+  type Alarm,
+  type AlarmInput,
+  type AlarmMusic,
+  type Device,
+  type Night,
+  type Plugin,
+  type Sound,
+  type WifiProfile,
+} from "../api";
 import { daysText, t } from "../i18n";
 import { go } from "../router";
 import { previewSound } from "../sim/audio";
@@ -141,6 +151,8 @@ export function DeviceScreen({ id, isAdmin, meId }: { id: string; isAdmin: boole
           </a>
         )}
       </section>
+
+      <WifiSection device={device} reload={load} />
 
       <PluginSection device={device} isAdmin={isAdmin} reload={load} />
 
@@ -337,6 +349,93 @@ function AlarmEditor({
         </div>
       </form>
     </dialog>
+  );
+}
+
+/** Wi-Fi profiles: the clock's own list plus what is on its way. Passwords never come back. */
+function WifiSection({ device, reload }: { device: Device; reload: () => Promise<void> }) {
+  const [ssid, setSsid] = useState("");
+  const [password, setPassword] = useState("");
+  const action = useAction();
+  const wifi = device.wifi;
+  const full = wifi.profiles.filter((p) => p.pending !== "remove").length >= wifi.max;
+  const state = (p: WifiProfile) =>
+    p.pending === "add"
+      ? t(device.online ? "wifi.sending" : "wifi.waiting")
+      : p.pending === "remove"
+        ? t("wifi.removing")
+        : p.active
+          ? t("wifi.active")
+          : t("wifi.saved");
+  return (
+    <section>
+      <h2>{t("wifi.title")}</h2>
+      <p class="quiet">{t("wifi.hint")}</p>
+      {wifi.reportedAt === null && wifi.profiles.length === 0 && <p class="quiet">{t("wifi.unknown")}</p>}
+      <ul class="rows">
+        {wifi.profiles.map((p) => (
+          <li key={p.ssid} class="row">
+            <span>
+              {p.ssid}
+              <span class={p.active ? "quiet block wifi-active" : "quiet block"}>{state(p)}</span>
+            </span>
+            {!p.active && p.pending !== "remove" && (
+              <button
+                class="text danger"
+                disabled={action.busy}
+                onClick={() =>
+                  action.run(async () => {
+                    await api.removeWifi(device.id, p.ssid);
+                    await reload();
+                  })
+                }
+              >
+                {t("wifi.remove")}
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {!wifi.canAdd && <p class="quiet">{t("wifi.unavailable")}</p>}
+      {wifi.canAdd && !full && (
+        <form
+          class="form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            action.run(async () => {
+              await api.addWifi(device.id, ssid.trim(), password);
+              setSsid("");
+              setPassword("");
+              await reload();
+            });
+          }}
+        >
+          <Field label={t("wifi.name")}>
+            {(p) => (
+              <input {...p} required maxLength={32} autocomplete="off" autocapitalize="off" spellcheck={false} value={ssid} onInput={(e) => setSsid(e.currentTarget.value)} />
+            )}
+          </Field>
+          <Field label={t("wifi.password")} hint={t("wifi.passwordHint")}>
+            {(p) => (
+              <input
+                {...p}
+                type="password"
+                minLength={8}
+                maxLength={64}
+                autocomplete="new-password"
+                value={password}
+                onInput={(e) => setPassword(e.currentTarget.value)}
+              />
+            )}
+          </Field>
+          <button class="secondary" disabled={action.busy || !ssid.trim() || (password.length > 0 && password.length < 8)}>
+            {t("wifi.add")}
+          </button>
+        </form>
+      )}
+      {full && <p class="quiet">{t("wifi.full", { max: String(wifi.max) })}</p>}
+      <Notice error={action.error} />
+    </section>
   );
 }
 

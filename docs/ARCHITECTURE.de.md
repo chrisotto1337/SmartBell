@@ -160,11 +160,15 @@ Ein Gerät hält eine WebSocket-Verbindung zu `/api/device/ws?id=<Geräte-ID>` o
 | Server → Gerät | `{"type":"app","id","version","code"}` | Code einer freigegebenen App, nach jeder Config. |
 | Gerät → Server | `{"type":"status","battery","charging"}` | Akku in Prozent, nach hello und bei Änderungen ab 5 Prozentpunkten. |
 | Gerät → Server | `{"type":"plugins","safeMode","plugins":[{"name","version","state","error"}]}` | Sicherer Modus und Zustand jedes Plugins, wenn er sich ändert. |
+| Server → Gerät | `{"type":"wifi_add","ssid","password"}` / `{"type":"wifi_remove","ssid"}` | WLAN-Profile aus der App, vor der Config. Das Passwort reist nur über diese TLS-Verbindung; der Server hält es mit `TOKEN_KEY` verschlüsselt. |
+| Gerät → Server | `{"type":"wifi","profiles":[Namen],"active"}` | Die WLAN-Profile des Weckers (nur Namen, nie Passwörter), nach jeder Config und nach jeder Änderung. |
 | Gerät → Server | `{"type":"ring","alarmId","event"}` | `started`, `resumed`, `snoozed`, `dismissed`, `timeout`. Ein einmaliger Wecker wird nach dem Klingeln ausgeschaltet. |
 | Server → Gerät | `{"type":"unpaired"}` | Das Gerät vergisst seine Weckzeiten und fragt nach einem neuen Code. |
 | Server → Gerät | `{"type":"error","code":"auth"}` | Falsches Geheimnis, die Verbindung wird geschlossen. |
 
 Koppeln: Der Besitzer tippt den Code in die App. Zehn falsche Codes in 15 Minuten sperren weitere Versuche. Eltern können einen Wecker für ihr Kind koppeln.
+
+WLAN: Ein Wecker merkt sich bis zu 10 Profile und nimmt das zuletzt am Wecker gewählte; er wechselt nie von selbst. Das Board speichert sie AES-256-GCM-verschlüsselt. Der Schlüssel kommt aus der HMAC-Einheit des Chips und einem zufälligen Geheimnis, das der Wecker beim ersten Start einmalig in einen freien eFuse-Schlüsselplatz schreibt. Eine Kopie des Flash-Speichers allein verrät also kein Passwort. Profile kommen am Wecker dazu (Netze in der Nähe, Bildschirmtastatur) oder in der App.
 
 Das Format von `config` ist in `firmware/core/include/sb_config.h` und `server/src/devices.ts` festgelegt. Beide müssen sich zusammen ändern.
 
