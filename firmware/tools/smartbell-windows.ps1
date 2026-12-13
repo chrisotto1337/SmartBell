@@ -244,7 +244,7 @@ if (-not $Port) {
         $all = @(Get-CimInstance Win32_PnPEntity | Where-Object { $_.Name -match '\(COM\d+\)' } | ForEach-Object { $_.Name })
         if ($found.Count -eq 0) {
             Info "Kein ESP32-S3 gefunden. Steckt das USB-Kabel? Manche Kabel laden nur und uebertragen keine Daten."
-            Info "Tipp: BOOT-Knopf am Board gedrueckt halten, kurz RESET druecken, BOOT loslassen."
+            Info "Tipp: BOOT gedrueckt halten, USB-Kabel ab- und wieder anstecken (mit Akku vorher mit PWR ausschalten), BOOT loslassen."
         }
         if ($all.Count -gt 0) { Info "Gefundene Anschluesse: $($all -join ', ')" }
         $Port = (Read-Host "      COM-Anschluss des Boards, z. B. COM5").Trim().ToUpper()
@@ -266,7 +266,7 @@ if ($SkipBackup) {
     & python -m esptool --chip esp32s3 -p $Port read_flash 0 ALL $partial
     if ($LASTEXITCODE -ne 0) {
         if (Test-Path $partial) { Remove-Item $partial }
-        Fail "Sichern hat nicht geklappt. BOOT gedrueckt halten, kurz RESET druecken, BOOT loslassen und das Skript erneut starten."
+        Fail "Sichern hat nicht geklappt. BOOT gedrueckt halten, USB-Kabel ab- und wieder anstecken (mit Akku vorher mit PWR ausschalten), BOOT loslassen und das Skript erneut starten."
     }
     Move-Item $partial $backup
     Info "Gesichert: $backup"
@@ -287,7 +287,10 @@ try {
     Idf -D $defaults build
     if ($LASTEXITCODE -ne 0) { Fail "Der Build ist fehlgeschlagen. Schick die letzten Zeilen oben an Claude." }
     Idf -p $Port flash
-    if ($LASTEXITCODE -ne 0) { Fail "Aufspielen hat nicht geklappt. BOOT gedrueckt halten, kurz RESET druecken, BOOT loslassen und das Skript erneut starten." }
+    if ($LASTEXITCODE -ne 0) {
+        Info "Steht oben 'port is busy' oder 'Zugriff verweigert': ein anderes Fenster (etwa die Wecker-Ausgabe vom letzten Mal) belegt den Anschluss. Schliessen und erneut starten."
+        Fail "Aufspielen hat nicht geklappt. Sonst: BOOT gedrueckt halten, USB-Kabel ab- und wieder anstecken (mit Akku vorher mit PWR ausschalten), BOOT loslassen und das Skript erneut starten."
+    }
     Write-Host ""
     Write-Host "Fertig. SmartBell laeuft auf dem Board." -ForegroundColor Green
     Write-Host "Jetzt folgt das Protokoll des Weckers. Beenden mit Strg+]" -ForegroundColor Green
