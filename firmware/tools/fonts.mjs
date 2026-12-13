@@ -18,7 +18,7 @@ const TEXT = "0x20-0x7E,0xA0-0xFF,0x2026,0x201E,0x201C,0x2018,0x2019,0x2013";
 const fonts = [
   { name: "sb_font_time", weight: 300, size: 132, range: "0x20,0x2D,0x30-0x3A" },
   { name: "sb_font_time_bold", weight: 700, size: 132, range: "0x20,0x2D,0x30-0x3A" },
-  { name: "sb_font_code", weight: 400, size: 84, range: "0x20,0x30-0x39" },
+  { name: "sb_font_code", weight: 400, size: 84, range: "0x20,0x21,0x25,0x2B-0x3A,0x3F" },
   { name: "sb_font_title", weight: 600, size: 34, range: TEXT },
   { name: "sb_font_text", weight: 400, size: 26, range: TEXT },
   { name: "sb_font_small", weight: 400, size: 21, range: TEXT },

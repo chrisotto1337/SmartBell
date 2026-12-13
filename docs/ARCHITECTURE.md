@@ -110,7 +110,7 @@ A member only sees their own devices, alarms, installations and private assets. 
 Declarative only, no code and (in version 1) no pictures: colors, a pattern drawn by the core, the time style and what to show. A skin can define variants for round and rectangular displays; the server sends each device the resolved version. Other families always get the copy the maintainer approved. Details: [SKINS.md](SKINS.md).
 
 ### Script apps
-A script plus a manifest that lists the permissions it needs (display, touch, sound, timers, storage, network). Scripts only see the core API. They cannot open network connections themselves: requests go through the server, which only allows approved addresses. Every script has CPU and memory limits. The proposed language is Lua (small, easy to sandbox, well known to Claude). This is decided in milestone 4.
+Lua 5.4 in a sandbox inside the core (`firmware/core/src/sb_app.c`): drawing, the clock, the next alarm and a small store, nothing else. 256 KB memory and a step limit per call. A parent approves an app before it runs on a clock; clocks run the approved copy. Network access is not part of version 1. Details: [APPS.md](APPS.md).
 
 ### Plugins
 Plugins add features that scripts cannot, for example audio streaming or voice. They are loaded at runtime with Espressif's `elf_loader` component, which supports running ELF code from PSRAM on the ESP32-S3. The core firmware stays unchanged.
@@ -215,7 +215,6 @@ docs/            architecture, roadmap, guides
 
 | Decision | When |
 |---|---|
-| Script language (Lua proposed) | Milestone 4 |
 | Spotify playback on the device | Milestone 8 |
 | Speech-to-text and text-to-speech providers | Milestone 9 |
 | Moderation process for public content once other families join | Before the first other family |

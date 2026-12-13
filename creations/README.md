@@ -8,6 +8,7 @@ Skins (and later script apps) that kids build together with Claude. One folder p
 creations/
   <nickname>/
     skins/<skin-name>.json
+    apps/<app-name>.lua   see docs/APPS.md
     ideas.md          ideas that need a grown-up (plugins)
 ```
 

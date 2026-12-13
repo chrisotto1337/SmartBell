@@ -15,6 +15,7 @@ import {
 import type { AppEnv } from "../env";
 import { requireSession } from "../session";
 import { DAY, newId, now } from "../util";
+import { deviceApps, getApp, MAX_APPS_PER_DEVICE, runnable } from "../apps";
 import { getSkin, nameFor, visibleTo } from "../skins";
 import { readJson } from "./json";
 
@@ -50,6 +51,7 @@ async function deviceJson(c: Context<AppEnv>, d: DeviceRow, owner: MemberRow) {
     lastSeenAt: d.last_seen_at,
     online: await isOnline(c.env, d.id),
     skin: skin && visibleTo(skin, owner) ? { id: skin.id, name: nameFor(skin, owner) } : null,
+    apps: (await deviceApps(c.env.DB, d.id, owner)).map((a) => ({ id: a.id, name: a.name })),
   };
 }
 
@@ -164,6 +166,31 @@ devices.patch("/:id", async (c) => {
     await c.env.DB.prepare("UPDATE devices SET skin_id = ? WHERE id = ?").bind(body.skinId, found.device.id).run();
     await configChanged(c.env, found.device.id);
   }
+  return c.json({ ok: true });
+});
+
+/** Sets the apps on a clock, in launcher order. Only approved apps the owner may use. */
+devices.put("/:id/apps", async (c) => {
+  const found = await loadDevice(c, c.req.param("id"));
+  if (!found) return c.json({ error: "not_found" }, 404);
+  const body = await readJson<{ appIds?: unknown }>(c);
+  const ids = body?.appIds;
+  if (!Array.isArray(ids) || ids.some((x) => typeof x !== "string") || new Set(ids).size !== ids.length) {
+    return c.json({ error: "invalid_input" }, 400);
+  }
+  if (ids.length > MAX_APPS_PER_DEVICE) return c.json({ error: "too_many_apps_on_clock" }, 409);
+  for (const id of ids as string[]) {
+    const app = await getApp(c.env.DB, id);
+    if (!app || !runnable(app, found.owner)) return c.json({ error: "app_not_approved" }, 409);
+  }
+  const db = c.env.DB;
+  await db.batch([
+    db.prepare("DELETE FROM device_apps WHERE device_id = ?").bind(found.device.id),
+    ...(ids as string[]).map((id, i) =>
+      db.prepare("INSERT INTO device_apps (device_id, app_id, position) VALUES (?, ?, ?)").bind(found.device.id, id, i),
+    ),
+  ]);
+  await configChanged(c.env, found.device.id);
   return c.json({ ok: true });
 });
 

@@ -1,4 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
+import { deviceApps } from "./apps";
+import { getMember } from "./db";
 import { deviceConfig, getDevice, newPairingCode, PAIRING_TTL } from "./devices";
 import type { Bindings } from "./env";
 import { now, safeEqual, sha256 } from "./util";
@@ -131,6 +133,12 @@ export class DeviceConnection extends DurableObject<Bindings> {
     const device = await getDevice(this.env.DB, deviceId);
     if (!device) return;
     ws.send(JSON.stringify({ type: "config", config: await deviceConfig(this.env.DB, device) }));
+    // App code travels separately, one message per app, after the list in the config.
+    const owner = await getMember(this.env.DB, device.member_id);
+    if (!owner) return;
+    for (const app of await deviceApps(this.env.DB, device.id, owner)) {
+      ws.send(JSON.stringify({ type: "app", id: app.id, version: app.version, code: app.code }));
+    }
   }
 
   private reject(ws: WebSocket, code: string) {

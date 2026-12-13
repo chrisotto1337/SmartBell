@@ -96,6 +96,34 @@ export function DeviceScreen({ id }: { id: string }) {
       </section>
 
       <section>
+        <h2>{t("device.apps")}</h2>
+        {device.apps.length === 0 && <p class="quiet">{t("device.noApps")}</p>}
+        <ul class="rows">
+          {device.apps.map((a) => (
+            <li key={a.id} class="row">
+              <a href={`#/app/${a.id}`}>{a.name}</a>
+              <button
+                class="text danger"
+                onClick={() =>
+                  action.run(async () => {
+                    await api.setDeviceApps(id, device.apps.map((x) => x.id).filter((x) => x !== a.id));
+                    await load();
+                  })
+                }
+              >
+                {t("device.removeApp")}
+              </button>
+            </li>
+          ))}
+        </ul>
+        {device.apps.length < 4 && (
+          <a href={`#/apps?device=${id}`} class="button secondary add">
+            {t("device.addApp")}
+          </a>
+        )}
+      </section>
+
+      <section>
         <h2>{t("device.settings")}</h2>
         <form
           class="form inline-form"

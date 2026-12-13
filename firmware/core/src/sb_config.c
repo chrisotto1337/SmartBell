@@ -135,6 +135,18 @@ bool sb_config_parse(const char *json, sb_config_t *out) {
         if (parse_alarm(alarm, &out->alarms[out->alarm_count])) out->alarm_count++;
     }
     parse_theme(cJSON_GetObjectItemCaseSensitive(root, "skin"), &out->theme);
+
+    const cJSON *app;
+    cJSON_ArrayForEach(app, cJSON_GetObjectItemCaseSensitive(root, "apps")) {
+        if (out->app_count >= SB_MAX_APPS) break;
+        const cJSON *id = cJSON_GetObjectItemCaseSensitive(app, "id");
+        const cJSON *version = cJSON_GetObjectItemCaseSensitive(app, "version");
+        if (!cJSON_IsString(id) || strlen(id->valuestring) < 8) continue;
+        copy_str(out->apps[out->app_count].id, SB_ID_LEN, id, "");
+        copy_str(out->apps[out->app_count].name, SB_APP_NAME_LEN, cJSON_GetObjectItemCaseSensitive(app, "name"), "App");
+        out->apps[out->app_count].version = cJSON_IsNumber(version) ? (int64_t)version->valuedouble : 0;
+        out->app_count++;
+    }
     cJSON_Delete(root);
     return true;
 }
@@ -161,6 +173,14 @@ bool sb_config_to_json(const sb_config_t *c, char *buf, size_t len) {
     }
     sb_theme_t theme = c->theme;
     add_theme(root, &theme);
+    cJSON *apps = cJSON_AddArrayToObject(root, "apps");
+    for (int i = 0; i < c->app_count; i++) {
+        cJSON *item = cJSON_CreateObject();
+        cJSON_AddStringToObject(item, "id", c->apps[i].id);
+        cJSON_AddStringToObject(item, "name", c->apps[i].name);
+        cJSON_AddNumberToObject(item, "version", (double)c->apps[i].version);
+        cJSON_AddItemToArray(apps, item);
+    }
     const bool ok = cJSON_PrintPreallocated(root, buf, (int)len, false);
     cJSON_Delete(root);
     return ok;

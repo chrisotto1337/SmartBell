@@ -5,6 +5,7 @@ cd "$(dirname "$0")"
 
 LVGL_VERSION=v9.6.0
 CJSON_VERSION=v1.7.19
+LUA_VERSION=v5.4.8
 
 fetch() { # name url tag
   if [ -f "$1/.version" ] && [ "$(cat "$1/.version")" = "$3" ]; then return; fi
@@ -16,4 +17,5 @@ fetch() { # name url tag
 
 fetch lvgl https://github.com/lvgl/lvgl "$LVGL_VERSION"
 fetch cjson https://github.com/DaveGamble/cJSON "$CJSON_VERSION"
+fetch lua https://github.com/lua/lua "$LUA_VERSION"
 echo "third-party sources ready"

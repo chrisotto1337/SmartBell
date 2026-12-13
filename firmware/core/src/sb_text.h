@@ -15,6 +15,10 @@ typedef enum {
     SB_TXT_STOP,
     SB_TXT_WAKE_UP,
     SB_TXT_OFFLINE,
+    SB_TXT_APPS,
+    SB_TXT_CLOCK,
+    SB_TXT_APP_ERROR,
+    SB_TXT_APP_MISSING,
     SB_TXT_COUNT
 } sb_text_id_t;
 

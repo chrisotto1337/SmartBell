@@ -14,6 +14,8 @@
 #define KEY_CONFIG "config"
 #define CONFIG_JSON_MAX 8192
 
+typedef enum { UI_CLOCK, UI_LAUNCHER, UI_APP } ui_mode_t;
+
 static struct {
     char device_id[40];
     char secret[72];
@@ -22,7 +24,19 @@ static struct {
     bool online;
     char pairing_code[12];
     sb_view_t view;
+    /* apps */
+    const sb_draw_t *draw;
+    ui_mode_t ui;
+    char app_error[160];
+    uint64_t last_app_tick, last_touch;
+    sb_app_env_t app_env;
+    sb_time_t now;
+    bool time_known;
 } S;
+
+static void app_key(char *out, size_t len, const char *prefix, const char *id) {
+    snprintf(out, len, "%s%.8s", prefix, id);
+}
 
 /* ---- Identity: created once, kept forever (until a factory reset). */
 
@@ -151,6 +165,16 @@ static void apply_config(const cJSON *config) {
     if (!json) return;
     sb_config_t next;
     if (sb_config_parse(json, &next)) {
+        for (int i = 0; i < S.config.app_count; i++) {
+            bool kept = false;
+            for (int j = 0; j < next.app_count; j++) kept |= strcmp(S.config.apps[i].id, next.apps[j].id) == 0;
+            if (!kept) {
+                char key[16];
+                app_key(key, sizeof(key), "a_", S.config.apps[i].id);
+                sb_hal_storage_erase(key);
+            }
+        }
+        if (S.ui != UI_CLOCK && next.app_count != S.config.app_count) sb_core_close_app();
         S.config = next;
         S.pairing_code[0] = '\0';
         save_config();
@@ -160,6 +184,7 @@ static void apply_config(const cJSON *config) {
 
 static void unpair(void) {
     sb_core_dismiss();
+    sb_core_close_app();
     sb_hal_storage_erase(KEY_CONFIG);
     load_config();
     send_hello(); /* asks for a new pairing code */
@@ -182,6 +207,16 @@ void sb_core_net_message(const char *json) {
         }
     } else if (strcmp(type->valuestring, "unpaired") == 0) {
         unpair();
+    } else if (strcmp(type->valuestring, "app") == 0) {
+        const cJSON *id = cJSON_GetObjectItemCaseSensitive(msg, "id");
+        const cJSON *code = cJSON_GetObjectItemCaseSensitive(msg, "code");
+        for (int i = 0; cJSON_IsString(id) && cJSON_IsString(code) && i < S.config.app_count; i++) {
+            if (strcmp(S.config.apps[i].id, id->valuestring) == 0 && strlen(code->valuestring) <= SB_APP_CODE_MAX) {
+                char key[16];
+                app_key(key, sizeof(key), "a_", id->valuestring);
+                sb_hal_storage_write(key, code->valuestring);
+            }
+        }
     }
     cJSON_Delete(msg);
 }
@@ -257,8 +292,18 @@ static void build_view(const sb_time_t *now, bool time_known) {
         snprintf(v->ring_title, sizeof(v->ring_title), "%s", sb_text(loc, SB_TXT_WAKE_UP));
     }
 
+    v->app_count = S.config.app_count;
+    for (int i = 0; i < S.config.app_count; i++) {
+        snprintf(v->app_names[i], sizeof(v->app_names[i]), "%s", S.config.apps[i].name);
+    }
+    snprintf(v->app_error, sizeof(v->app_error), "%s", S.app_error);
+
     if (S.ringer.state == SB_RINGER_RINGING) {
         v->mode = SB_MODE_RINGING;
+    } else if (S.ui == UI_APP) {
+        v->mode = SB_MODE_APP;
+    } else if (S.ui == UI_LAUNCHER) {
+        v->mode = SB_MODE_LAUNCHER;
     } else if (S.config.paired) {
         v->mode = SB_MODE_CLOCK;
     } else {
@@ -269,19 +314,106 @@ static void build_view(const sb_time_t *now, bool time_known) {
 /* ---- Lifecycle */
 
 void sb_core_init(void) {
+    const sb_draw_t *draw = S.draw;
+    sb_app_stop();
     memset(&S, 0, sizeof(S));
+    S.draw = draw;
     sb_ringer_init(&S.ringer);
     load_identity();
     load_config();
     sb_core_tick();
 }
 
+static const sb_app_env_t *app_env(void) {
+    int minutes = -1;
+    if (S.time_known && sb_alarm_next(S.config.alarms, S.config.alarm_count, &S.now, &minutes) < 0) minutes = -1;
+    S.app_env = (sb_app_env_t){S.now, S.time_known, minutes, S.config.locale, S.config.owner};
+    return &S.app_env;
+}
+
+static void app_failed(const char *err) {
+    snprintf(S.app_error, sizeof(S.app_error), "%s %s", sb_text(S.config.locale, SB_TXT_APP_ERROR), err);
+}
+
+static void run_apps(uint64_t now_ms) {
+    /* Ringing always wins: the app closes so nothing covers the alarm. */
+    if (S.ringer.state == SB_RINGER_RINGING && S.ui != UI_CLOCK) sb_core_close_app();
+    if (S.ui != UI_CLOCK && now_ms - S.last_touch > SB_APP_IDLE_MS) sb_core_close_app();
+    if (S.ui == UI_APP && sb_app_running() && now_ms - S.last_app_tick >= SB_APP_TICK_MS) {
+        S.last_app_tick = now_ms;
+        char err[160];
+        if (!sb_app_tick(app_env(), err, sizeof(err))) app_failed(err);
+    }
+}
+
 void sb_core_tick(void) {
-    sb_time_t now;
-    const bool known = sb_hal_local_time(&now);
-    if (!known) memset(&now, 0, sizeof(now));
-    handle_ring_event(sb_ringer_tick(&S.ringer, S.config.alarms, S.config.alarm_count, &now, known, sb_hal_millis()));
-    build_view(&now, known);
+    S.time_known = sb_hal_local_time(&S.now);
+    if (!S.time_known) memset(&S.now, 0, sizeof(S.now));
+    const uint64_t now_ms = sb_hal_millis();
+    handle_ring_event(sb_ringer_tick(&S.ringer, S.config.alarms, S.config.alarm_count, &S.now, S.time_known, now_ms));
+    run_apps(now_ms);
+    build_view(&S.now, S.time_known);
+}
+
+/* ---- Apps */
+
+void sb_core_set_drawer(const sb_draw_t *draw) {
+    S.draw = draw;
+}
+
+void sb_core_open_launcher(void) {
+    if (S.ringer.state == SB_RINGER_RINGING) return;
+    sb_app_stop();
+    S.ui = UI_LAUNCHER;
+    S.last_touch = sb_hal_millis();
+}
+
+static void start_app(const char *id, const char *code) {
+    S.ui = UI_APP;
+    S.app_error[0] = '\0';
+    S.last_touch = S.last_app_tick = sb_hal_millis();
+    char err[160];
+    if (S.draw) { /* a clean screen, so nothing of the last app shows */
+        S.draw->begin();
+        S.draw->clear(S.config.theme.colors[SB_COLOR_BACKGROUND]);
+        S.draw->end();
+    }
+    if (!S.draw) {
+        app_failed("no screen");
+    } else if (!sb_app_start(id, code, S.draw, app_env(), err, sizeof(err))) {
+        app_failed(err);
+    }
+}
+
+void sb_core_open_app(int index) {
+    if (index < 0 || index >= S.config.app_count || S.ringer.state == SB_RINGER_RINGING) return;
+    static char code[SB_APP_CODE_MAX + 1];
+    char key[16];
+    app_key(key, sizeof(key), "a_", S.config.apps[index].id);
+    if (!sb_hal_storage_read(key, code, sizeof(code))) {
+        S.ui = UI_APP;
+        S.last_touch = sb_hal_millis();
+        snprintf(S.app_error, sizeof(S.app_error), "%s", sb_text(S.config.locale, SB_TXT_APP_MISSING));
+        return;
+    }
+    start_app(S.config.apps[index].id, code);
+}
+
+void sb_core_preview_app(const char *code) {
+    start_app("preview0", code);
+}
+
+void sb_core_close_app(void) {
+    sb_app_stop();
+    S.ui = UI_CLOCK;
+    S.app_error[0] = '\0';
+}
+
+void sb_core_app_tap(int x, int y) {
+    S.last_touch = sb_hal_millis();
+    if (S.ui != UI_APP || !sb_app_running()) return;
+    char err[160];
+    if (!sb_app_tap(x, y, app_env(), err, sizeof(err))) app_failed(err);
 }
 
 const sb_view_t *sb_core_view(void) {

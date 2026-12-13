@@ -6,7 +6,19 @@ import { locale } from "./i18n";
  * The real clock: the simulator (firmware core as WebAssembly) in preview
  * mode. What you see here is exactly what the display shows.
  */
-export function LivePreview({ theme, owner, ringing }: { theme: Theme; owner: string; ringing: boolean }) {
+export function LivePreview({
+  theme,
+  owner,
+  ringing,
+  app,
+  restart = 0,
+}: {
+  theme: Theme;
+  owner: string;
+  ringing: boolean;
+  app?: string;
+  restart?: number;
+}) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [ready, setReady] = useState(false);
 
@@ -25,12 +37,12 @@ export function LivePreview({ theme, owner, ringing }: { theme: Theme; owner: st
     if (!ready) return;
     const timer = setTimeout(() => {
       frame.current?.contentWindow?.postMessage(
-        { type: "smartbell-preview", skin, owner, locale: locale.value, ring: ringing },
+        { type: "smartbell-preview", skin, owner, locale: locale.value, ring: ringing, app },
         location.origin,
       );
-    }, 80);
+    }, app === undefined ? 80 : 600);
     return () => clearTimeout(timer);
-  }, [ready, skin, owner, ringing, locale.value]);
+  }, [ready, skin, owner, ringing, locale.value, app, restart]);
 
   return (
     <div class="live-preview">

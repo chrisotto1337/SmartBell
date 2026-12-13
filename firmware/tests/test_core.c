@@ -348,6 +348,151 @@ TEST(core_shows_dashes_without_time) {
     CHECK(!FAKE.audio_on);
 }
 
+
+/* ---- Script apps */
+
+static sb_app_env_t test_env(void) {
+    sb_app_env_t env = {{2026, 12, 7, MON, 20, 15, 0}, true, 630, SB_LOCALE_DE, "Blitz"};
+    return env;
+}
+
+TEST(app_draws_and_reacts) {
+    sb_app_env_t env = test_env();
+    char err[160] = "";
+    const char *code =
+        "local n = 0\n"
+        "function on_start() screen.clear('#000000') screen.text('Hallo '..app.owner, 233, 200, {size='title', color='#ff0000'}) end\n"
+        "function on_tap(x, y) n = n + 1 screen.circle(x, y, 10, '#00ff00') screen.text(tostring(n), 233, 300) end\n"
+        "function on_tick() local t = clock.now() screen.text(t.hour..':'..t.minute..' '..clock.next_alarm(), 0, 0) end\n";
+    CHECK(sb_app_start("abcdef12", code, &FAKE_DRAW, &env, err, sizeof(err)));
+    CHECK(strstr(FAKE_DRAWN, "clear(000000);text(Hallo Blitz,233,200,2,ff0000,0);") != NULL);
+    CHECK(sb_app_tap(100, 120, &env, err, sizeof(err)));
+    CHECK(strstr(FAKE_DRAWN, "circle(100,120,10,00ff00,1);text(1,233,300,1,eef1fb,0);") != NULL);
+    CHECK(sb_app_tick(&env, err, sizeof(err)));
+    CHECK(strstr(FAKE_DRAWN, "text(20:15 630,0,0,1,eef1fb,0);") != NULL);
+    sb_app_stop();
+    CHECK(sb_app_memory_used() == 0);
+}
+
+TEST(app_errors_are_caught) {
+    sb_app_env_t env = test_env();
+    char err[160] = "";
+    CHECK(!sb_app_start("abcdef12", "function on_start( oops", &FAKE_DRAW, &env, err, sizeof(err)));
+    CHECK(strstr(err, "app:1:") != NULL);
+    CHECK(!sb_app_running());
+    CHECK(sb_app_start("abcdef12", "function on_tap() local x = nil; x.y = 1 end", &FAKE_DRAW, &env, err, sizeof(err)));
+    CHECK(!sb_app_tap(1, 1, &env, err, sizeof(err)));
+    CHECK(strstr(err, "attempt to index") != NULL);
+    CHECK(!sb_app_running());
+}
+
+TEST(app_endless_loop_is_stopped) {
+    sb_app_env_t env = test_env();
+    char err[160] = "";
+    CHECK(sb_app_start("abcdef12", "function on_tick() while true do end end", &FAKE_DRAW, &env, err, sizeof(err)));
+    CHECK(!sb_app_tick(&env, err, sizeof(err)));
+    CHECK(strstr(err, "too slow") != NULL);
+}
+
+TEST(app_memory_is_limited) {
+    sb_app_env_t env = test_env();
+    char err[160] = "";
+    CHECK(!sb_app_start("abcdef12", "local t = {} for i = 1, 1e7 do t[i] = ('x'):rep(100)..i end", &FAKE_DRAW, &env, err,
+                        sizeof(err)));
+    CHECK(strstr(err, "memory") != NULL);
+    CHECK(sb_app_memory_used() == 0);
+}
+
+TEST(app_sandbox_has_no_doors) {
+    sb_app_env_t env = test_env();
+    char err[160] = "";
+    const char *code = "assert(os == nil and io == nil and load == nil and require == nil and dofile == nil)\n"
+                       "assert(package == nil and debug == nil and string.dump == nil and setmetatable == nil)\n"
+                       "assert(math.random(1, 6) >= 1)\n";
+    CHECK(sb_app_start("abcdef12", code, &FAKE_DRAW, &env, err, sizeof(err)));
+    if (err[0]) printf("  err: %s\n", err);
+    sb_app_stop();
+}
+
+TEST(app_store_survives_restart) {
+    sb_app_env_t env = test_env();
+    char err[160] = "";
+    CHECK(sb_app_start("abcdef12", "store.set('best', 42)", &FAKE_DRAW, &env, err, sizeof(err)));
+    CHECK(sb_app_start("abcdef12", "function on_start() screen.text(store.get('best') or 'none', 0, 0) end", &FAKE_DRAW,
+                       &env, err, sizeof(err)));
+    CHECK(strstr(FAKE_DRAWN, "text(42,") != NULL);
+    /* Another app has its own store. */
+    CHECK(sb_app_start("99999999", "assert(store.get('best') == nil)", &FAKE_DRAW, &env, err, sizeof(err)));
+    sb_app_stop();
+}
+
+static void install_app(const char *code) {
+    sb_core_net_message("{\"type\":\"config\",\"config\":{\"owner\":\"Blitz\",\"version\":3,"
+                        "\"alarms\":[{\"id\":\"a1\",\"time\":\"06:46\",\"days\":127}],"
+                        "\"apps\":[{\"id\":\"11112222-aaaa\",\"name\":\"Würfel\",\"version\":1}]}}");
+    char msg[2048];
+    snprintf(msg, sizeof(msg), "{\"type\":\"app\",\"id\":\"11112222-aaaa\",\"code\":\"%s\"}", code);
+    sb_core_net_message(msg);
+}
+
+TEST(core_runs_installed_app_and_alarm_wins) {
+    fake_set_time(2026, 12, 7, MON, 6, 45, 0);
+    sb_core_init();
+    sb_core_set_drawer(&FAKE_DRAW);
+    install_app("function on_tick() screen.text('tick', 0, 0) end");
+    sb_core_tick();
+    CHECK(sb_core_view()->app_count == 1);
+    CHECK_STR(sb_core_view()->app_names[0], "Würfel");
+
+    sb_core_open_launcher();
+    sb_core_tick();
+    CHECK(sb_core_view()->mode == SB_MODE_LAUNCHER);
+    sb_core_open_app(0);
+    fake_advance_ms(1000);
+    sb_core_tick();
+    CHECK(sb_core_view()->mode == SB_MODE_APP);
+    CHECK(strstr(FAKE_DRAWN, "text(tick") != NULL);
+
+    fake_advance_ms(59000); /* 06:46: the alarm takes over */
+    sb_core_tick();
+    CHECK(sb_core_view()->mode == SB_MODE_RINGING);
+    CHECK(!sb_app_running());
+    CHECK(FAKE.audio_on);
+}
+
+TEST(core_app_errors_do_not_stop_the_clock) {
+    fake_set_time(2026, 12, 7, MON, 6, 45, 0);
+    sb_core_init();
+    sb_core_set_drawer(&FAKE_DRAW);
+    install_app("function on_tick() while true do end end");
+    sb_core_open_app(0);
+    fake_advance_ms(1000);
+    sb_core_tick();
+    CHECK(sb_core_view()->mode == SB_MODE_APP);
+    CHECK(strstr(sb_core_view()->app_error, "Die App hat einen Fehler: too slow") != NULL);
+    fake_advance_ms(59000);
+    sb_core_tick();
+    CHECK(FAKE.audio_on);
+}
+
+TEST(core_app_closes_when_idle_and_when_removed) {
+    fake_set_time(2026, 12, 7, MON, 12, 0, 0);
+    sb_core_init();
+    sb_core_set_drawer(&FAKE_DRAW);
+    install_app("x = 1");
+    sb_core_open_app(0);
+    fake_advance_ms(SB_APP_IDLE_MS + 1000);
+    sb_core_tick();
+    CHECK(sb_core_view()->mode == SB_MODE_CLOCK);
+
+    sb_core_open_app(0);
+    sb_core_net_message("{\"type\":\"config\",\"config\":{\"owner\":\"Blitz\",\"version\":4,\"alarms\":[],\"apps\":[]}}");
+    sb_core_tick();
+    CHECK(sb_core_view()->mode == SB_MODE_CLOCK);
+    char code[64];
+    CHECK(!sb_hal_storage_read("a_11112222", code, sizeof(code)));
+}
+
 int main(void) {
     RUN(minute_key_counts_minutes_across_days);
     RUN(matches_respects_weekdays_and_enabled);
@@ -368,6 +513,15 @@ int main(void) {
     RUN(core_unpair_forgets_alarms);
     RUN(core_ignores_garbage_messages);
     RUN(core_shows_dashes_without_time);
+    RUN(app_draws_and_reacts);
+    RUN(app_errors_are_caught);
+    RUN(app_endless_loop_is_stopped);
+    RUN(app_memory_is_limited);
+    RUN(app_sandbox_has_no_doors);
+    RUN(app_store_survives_restart);
+    RUN(core_runs_installed_app_and_alarm_wins);
+    RUN(core_app_errors_do_not_stop_the_clock);
+    RUN(core_app_closes_when_idle_and_when_removed);
     printf("\n%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }

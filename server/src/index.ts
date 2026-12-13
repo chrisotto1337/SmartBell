@@ -6,6 +6,7 @@ import { auth } from "./routes/auth";
 import { devices } from "./routes/devices";
 import { family } from "./routes/family";
 import { me } from "./routes/me";
+import { appReview, apps } from "./routes/apps";
 import { skinReview, skins } from "./routes/skins";
 import { sameOriginWrites } from "./session";
 
@@ -42,6 +43,8 @@ api.route("/admin", admin);
 api.route("/devices", devices);
 api.route("/skins", skins);
 api.route("/admin/skins", skinReview);
+api.route("/apps", apps);
+api.route("/admin/apps", appReview);
 api.notFound((c) => c.json({ error: "not_found" }, 404));
 api.onError((error, c) => {
   console.error(error);

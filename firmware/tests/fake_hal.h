@@ -1,7 +1,7 @@
 #pragma once
 #include "sb_hal.h"
 
-#define FAKE_MAX_KEYS 8
+#define FAKE_MAX_KEYS 16
 #define FAKE_MAX_SENT 32
 
 typedef struct {
@@ -12,7 +12,7 @@ typedef struct {
     bool audio_on;
     char sound[16];
     char keys[FAKE_MAX_KEYS][32];
-    char values[FAKE_MAX_KEYS][8192];
+    char values[FAKE_MAX_KEYS][17000];
     char sent[FAKE_MAX_SENT][1024];
     int sent_count;
 } fake_hal_t;
@@ -23,3 +23,8 @@ void fake_reset(void);
 void fake_set_time(int y, int mo, int d, int wday, int h, int mi, int s);
 void fake_advance_ms(uint64_t ms);
 const char *fake_last_sent(void);
+
+/* A drawer that writes every call into FAKE_DRAWN, for app tests. */
+#include "sb_app.h"
+extern const sb_draw_t FAKE_DRAW;
+extern char FAKE_DRAWN[8192];

@@ -110,7 +110,7 @@ Ein Mitglied sieht nur seine eigenen Geräte, Weckzeiten, Installationen und pri
 Nur Beschreibung, kein Code und (in Version 1) keine Bilder: Farben, ein Muster, das der Kern zeichnet, der Stil der Uhrzeit und was angezeigt wird. Ein Skin kann Varianten für runde und eckige Displays haben; der Server schickt jedem Gerät die aufgelöste Fassung. Andere Familien bekommen immer die Kopie, die der Maintainer freigegeben hat. Details: [SKINS.de.md](SKINS.de.md).
 
 ### Skript-Apps
-Ein Skript plus eine Beschreibung, welche Rechte es braucht (Display, Touch, Ton, Timer, Speicher, Netzwerk). Skripte sehen nur die Schnittstelle des Kerns. Sie können keine eigenen Netzwerkverbindungen öffnen: Anfragen laufen über den Server, der nur freigegebene Adressen erlaubt. Jedes Skript hat Grenzen für Rechenzeit und Speicher. Vorgeschlagene Sprache ist Lua (klein, gut abzuschotten, Claude kennt sie gut). Die Entscheidung fällt in Meilenstein 4.
+Lua 5.4 in einer Sandbox im Kern (`firmware/core/src/sb_app.c`): Zeichnen, die Uhrzeit, der nächste Wecker und ein kleiner Speicher, sonst nichts. 256 KB Speicher und eine Schrittgrenze pro Aufruf. Ein Elternteil gibt eine App frei, bevor sie auf einem Wecker läuft; Wecker führen die freigegebene Kopie aus. Netzwerkzugriff gehört nicht zu Version 1. Details: [APPS.de.md](APPS.de.md).
 
 ### Plugins
 Plugins bringen Funktionen, die Skripte nicht können, zum Beispiel Audio-Streaming oder Sprache. Sie werden zur Laufzeit mit Espressifs Komponente `elf_loader` geladen, die auf dem ESP32-S3 Code aus dem PSRAM ausführen kann. Die Firmware im Kern bleibt unverändert.
@@ -215,7 +215,6 @@ docs/            Architektur, Fahrplan, Anleitungen
 
 | Entscheidung | Wann |
 |---|---|
-| Skriptsprache (Lua vorgeschlagen) | Meilenstein 4 |
 | Spotify-Wiedergabe auf dem Gerät | Meilenstein 8 |
 | Anbieter für Spracherkennung und Sprachausgabe | Meilenstein 9 |
 | Freigabeprozess für öffentliche Inhalte, wenn andere Familien dazukommen | Vor der ersten anderen Familie |

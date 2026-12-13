@@ -1,5 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import { api, type FamilyMember, type Invite, type Me } from "../api";
+import { api, type FamilyMember, type Invite, type Me, type ScriptApp } from "../api";
 import { formatDate, t } from "../i18n";
 import { Avatar, Field, Notice, Screen, useAction } from "../ui";
 import { ClockList } from "./clocks";
@@ -9,17 +9,20 @@ export function FamilyScreen({ me }: { me: Me }) {
   const [familyName, setFamilyName] = useState(me.family?.name ?? "");
   const [members, setMembers] = useState<FamilyMember[]>([]);
   const [sheet, setSheet] = useState<{ nickname: string; invite: Invite } | null>(null);
+  const [pendingApps, setPendingApps] = useState<ScriptApp[]>([]);
   const [open, setOpen] = useState<string | null>(null);
   const [nickname, setNickname] = useState("");
   const [makeAdmin, setMakeAdmin] = useState(false);
   const add = useAction();
   const manage = useAction();
 
-  const load = () =>
-    api.family().then((r) => {
+  const load = () => {
+    api.apps().then((r) => setPendingApps([...r.mine, ...r.family].filter((a) => a.canApprove))).catch(() => {});
+    return api.family().then((r) => {
       setFamilyName(r.family.name);
       setMembers(r.members);
     });
+  };
   useEffect(() => void load(), []);
 
   function status(m: FamilyMember): string {
@@ -119,6 +122,23 @@ export function FamilyScreen({ me }: { me: Me }) {
         </ul>
         <Notice error={manage.error} />
       </section>
+
+      {pendingApps.length > 0 && (
+        <section>
+          <h2>{t("family.pendingApps")}</h2>
+          <nav class="links">
+            {pendingApps.map((a) => (
+              <a key={a.id} href={`#/app/${a.id}`} class="link-row">
+                <span>
+                  {a.name}
+                  <span class="quiet block">{t("skins.by", { author: a.author })}</span>
+                </span>
+                <span class="quiet">{t("family.showCode")}</span>
+              </a>
+            ))}
+          </nav>
+        </section>
+      )}
 
       <section>
         <h2>{t("family.add")}</h2>

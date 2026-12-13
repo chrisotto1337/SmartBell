@@ -24,6 +24,7 @@
 #define LV_USE_BUTTON 1
 #define LV_USE_LABEL 1
 #define LV_USE_LINE 1
+#define LV_USE_CANVAS 1
 #define LV_USE_SPINNER 1
 #define LV_USE_THEME_DEFAULT 1
 #define LV_THEME_DEFAULT_DARK 1
