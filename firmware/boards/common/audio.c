@@ -81,9 +81,11 @@ static void audio_task(void *arg) {
 }
 
 void audio_init(void) {
+#ifdef PIN_CODEC_EN
     gpio_config_t en = {.pin_bit_mask = 1ULL << PIN_CODEC_EN, .mode = GPIO_MODE_OUTPUT};
     gpio_config(&en);
     gpio_set_level(PIN_CODEC_EN, 1);
+#endif
 
     i2s_chan_handle_t tx, rx;
     i2s_chan_config_t chan = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_0, I2S_ROLE_MASTER);

@@ -14,8 +14,8 @@ lv_display_t *display_init(void);
 /** Display brightness 1..100 percent. */
 void display_brightness(int percent);
 
-/** Battery voltage in millivolts, 0 if no battery is connected. */
-int battery_millivolts(void);
+/** Battery level and charging, from the board's battery.c. False without a battery. */
+bool board_battery(int *percent, bool *charging);
 
 /** CST820 touch as an LVGL pointer device. */
 void touch_init(void);

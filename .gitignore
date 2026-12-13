@@ -31,3 +31,6 @@ firmware/boards/*/managed_components/
 firmware/boards/*/sdkconfig
 firmware/boards/*/sdkconfig.old
 firmware/boards/*/dependencies.lock
+
+# Wi-Fi settings written by firmware/tools/smartbell-windows.ps1
+sdkconfig.wifi
