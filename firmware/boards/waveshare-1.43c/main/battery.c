@@ -54,3 +54,7 @@ bool board_battery(int *percent, bool *charging) {
     *charging = gpio_get_level(PIN_BAT_STAT) == 0;
     return true;
 }
+
+/* The 1.43C has no power chip; Waveshare's examples only read its BOOT key (GPIO 0). */
+int board_power_button(void) { return 0; }
+bool board_power_off(void) { return false; }

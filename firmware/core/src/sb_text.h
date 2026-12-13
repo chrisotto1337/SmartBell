@@ -70,6 +70,10 @@ typedef enum {
     SB_TXT_PHONE_SAVED,
     SB_TXT_PHONE_FAILED,
     SB_TXT_PHONE_TIMEOUT,
+    SB_TXT_POWER_TITLE,
+    SB_TXT_POWER_WARN,
+    SB_TXT_POWER_OFF,
+    SB_TXT_POWER_CANCEL,
     SB_TXT_COUNT
 } sb_text_id_t;
 

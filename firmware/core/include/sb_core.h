@@ -28,6 +28,7 @@ typedef enum {
     SB_MODE_APPS,       /* list of apps, from the menu */
     SB_MODE_BRIGHTNESS, /* brightness by day */
     SB_MODE_INFO,       /* version, battery, Wi-Fi, memory */
+    SB_MODE_POWER_OFF,  /* asks before switching off */
 } sb_mode_t;
 
 typedef enum {
@@ -90,6 +91,7 @@ typedef struct {
     char phone_name[SB_WIFI_NAME_LEN];
     char phone_code[SB_PHONE_CODE_LEN];
     int day_brightness;               /* 20..100, set on the clock */
+    bool screen_off;                  /* switched off with the power button */
     int mem_internal_kb, mem_psram_kb; /* -1 if unknown, filled on the info screen */
 } sb_view_t;
 
@@ -161,7 +163,14 @@ void sb_core_preview_app(const char *code);
 #define SB_BATTERY_CHECK_MS 30000u
 
 /** The board reports every touch (also outside buttons), to light up the screen at night. */
-void sb_core_touch(void);
+/** A touch. False while the screen is switched off: then the touch does nothing. */
+bool sb_core_touch(void);
+
+/** Power button: a short press switches the screen off and on, a long one asks
+ *  whether to switch the clock off. An alarm always switches the screen on. */
+void sb_core_power_off_confirm(void);
+void sb_core_power_off_cancel(void);
+#define SB_POWER_ASK_MS 15000u
 
 const sb_view_t *sb_core_view(void);
 

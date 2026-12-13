@@ -29,6 +29,8 @@ const TEXT = de
       reset: "Auf Werkseinstellungen zurücksetzen",
       resetConfirm: "Der Simulator vergisst seine Kopplung und alle Weckzeiten. Weiter?",
       device: "Geräte-ID",
+      sideKey: "Seitentaste PWR: kurz drücken schaltet das Display aus und an, 2,5 Sekunden halten fragt nach dem Ausschalten",
+      off: "Ausgeschaltet. Die PWR-Taste schaltet den Wecker wieder ein.",
     }
   : {
       power: "Switch on",
@@ -40,6 +42,8 @@ const TEXT = de
       reset: "Reset to factory settings",
       resetConfirm: "The simulator forgets its pairing and all alarms. Continue?",
       device: "Device ID",
+      sideKey: "Side key PWR: a short press switches the display off and on, holding it 2.5 seconds asks to switch off",
+      off: "Switched off. The PWR key switches the clock on again.",
     };
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -50,6 +54,32 @@ const power = $<HTMLButtonElement>("power");
 const timeInput = $<HTMLInputElement>("time");
 
 power.textContent = TEXT.power;
+
+// The side key, like the 1.75C's PWR key: short press, or held for 2.5 s (the power chip's long press).
+const sideKey = $<HTMLButtonElement>("side-key");
+sideKey.title = TEXT.sideKey;
+sideKey.setAttribute("aria-label", TEXT.sideKey);
+let keyEvent = 0; // 0 none, 1 short, 2 long
+let keyTimer: number | undefined;
+let switchedOff = false;
+sideKey.addEventListener("pointerdown", () => {
+  if (switchedOff) {
+    location.reload();
+    return;
+  }
+  keyTimer = window.setTimeout(() => {
+    keyTimer = undefined;
+    keyEvent = 2;
+  }, 2500);
+});
+const keyUp = () => {
+  if (keyTimer === undefined) return;
+  clearTimeout(keyTimer);
+  keyTimer = undefined;
+  keyEvent = 1;
+};
+sideKey.addEventListener("pointerup", keyUp);
+sideKey.addEventListener("pointerleave", keyUp);
 $("tools-label").textContent = TEXT.tools;
 $("time-label").textContent = TEXT.time;
 $("time-reset").textContent = TEXT.timeReset;
@@ -161,8 +191,20 @@ const env = {
   },
   // A screen at 15 percent is still readable on an AMOLED in the dark; on a monitor
   // it would be black, so the simulator dims less. The preview always stays bright.
+  js_button: () => {
+    const e = keyEvent;
+    keyEvent = 0;
+    return e;
+  },
+  js_power_off: () => {
+    switchedOff = true;
+    canvas.style.visibility = "hidden";
+    status.textContent = TEXT.off;
+  },
   js_brightness: (percent: number) => {
-    canvas.style.filter = preview || percent >= 100 ? "" : `brightness(${Math.max(0.35, percent / 100).toFixed(2)})`;
+    // 0 is "display off" (power button); otherwise dimmed, but never so far that the page shows nothing.
+    canvas.style.filter =
+      preview || percent >= 100 ? "" : percent <= 0 ? "brightness(0)" : `brightness(${Math.max(0.35, percent / 100).toFixed(2)})`;
   },
   js_voice_start: () => (preview ? 0 : voice.start() ? 1 : 0),
   js_voice_stop: (id: number, devicePtr: number, secretPtr: number, timePtr: number, locale: number) =>

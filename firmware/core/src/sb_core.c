@@ -41,6 +41,8 @@ static struct {
     int brightness;
     int day_brightness;
     bool dim;
+    bool screen_off, power_ask;
+    uint64_t power_ask_until;
     int battery, battery_sent;
     bool charging, charging_sent;
     uint64_t battery_checked;
@@ -450,6 +452,7 @@ static void build_view(const sb_time_t *now, bool time_known) {
         snprintf(v->talk_status, sizeof(v->talk_status), "%s", sb_text(loc, STATUS[S.talk]));
     }
     v->night = S.dim;
+    v->screen_off = S.screen_off;
     v->day_brightness = S.day_brightness;
     v->mem_internal_kb = v->mem_psram_kb = -1;
     if (S.ui == UI_INFO && !sb_hal_memory(&v->mem_internal_kb, &v->mem_psram_kb)) {
@@ -479,6 +482,8 @@ static void build_view(const sb_time_t *now, bool time_known) {
 
     if (S.ringer.state == SB_RINGER_RINGING) {
         v->mode = SB_MODE_RINGING;
+    } else if (S.power_ask) {
+        v->mode = SB_MODE_POWER_OFF;
     } else if (S.ui == UI_TALK) {
         v->mode = SB_MODE_TALK;
     } else if (S.ui == UI_APP || S.ui == UI_PLUGIN) {
@@ -567,19 +572,56 @@ static bool is_night(void) {
 /** Day brightness (full unless set lower on the clock), full while ringing, dim at night. */
 static void update_brightness(uint64_t now_ms) {
     const bool ringing = S.ringer.state == SB_RINGER_RINGING;
+    if (ringing) S.screen_off = false; /* an alarm always shows itself */
     S.dim = is_night() && !ringing && now_ms >= S.wake_until;
     int b = ringing ? 100 : S.day_brightness;
     if (S.dim) b = S.config.night.brightness;
+    if (S.screen_off) b = 0;
     if (b != S.brightness) {
         S.brightness = b;
         sb_hal_display_brightness(b);
     }
 }
 
-void sb_core_touch(void) {
+bool sb_core_touch(void) {
+    if (S.screen_off) return false;
     S.last_touch = sb_hal_millis(); /* screens stay open while someone uses them, also typing */
     S.wake_until = S.last_touch + SB_WAKE_MS;
+    return true;
 }
+
+/* ---- Power button */
+
+static void run_button(uint64_t now_ms) {
+    const sb_button_t press = sb_hal_power_button();
+    if (S.ringer.state == SB_RINGER_RINGING) { /* the alarm has the screen; the button does not stop it */
+        S.power_ask = false;
+        return;
+    }
+    if (press == SB_BUTTON_SHORT) {
+        if (S.power_ask) {
+            S.power_ask = false;
+        } else {
+            S.screen_off = !S.screen_off;
+            if (!S.screen_off) S.wake_until = now_ms + SB_WAKE_MS; /* also bright at night, for a moment */
+        }
+    } else if (press == SB_BUTTON_LONG) {
+        S.screen_off = false;
+        S.power_ask = true;
+        S.power_ask_until = now_ms + SB_POWER_ASK_MS;
+    }
+    if (S.power_ask && now_ms > S.power_ask_until) S.power_ask = false;
+}
+
+void sb_core_power_off_confirm(void) {
+    if (!S.power_ask || S.ringer.state == SB_RINGER_RINGING) return;
+    S.power_ask = false;
+    if (S.ui == UI_TALK) stop_voice();
+    sb_app_stop();
+    sb_hal_power_off(); /* does not come back on boards that can switch off */
+}
+
+void sb_core_power_off_cancel(void) { S.power_ask = false; }
 
 static void check_battery(uint64_t now_ms) {
     const bool report_now = S.battery_due && S.online && S.config.paired;
@@ -657,6 +699,7 @@ void sb_core_tick(void) {
     handle_ring_event(sb_ringer_tick(&S.ringer, S.config.alarms, S.config.alarm_count, &S.now, S.time_known, now_ms));
     run_apps(now_ms);
     maybe_update();
+    run_button(now_ms);
     run_phone(now_ms);
     report_wifi();
     run_voice(now_ms);

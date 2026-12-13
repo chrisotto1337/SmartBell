@@ -22,8 +22,8 @@ static void read_touch(lv_indev_t *indev, lv_indev_data_t *data) {
         last_y = ((buf[3] & 0x0F) << 8) | buf[4];
         if (last_x >= LCD_WIDTH) last_x = LCD_WIDTH - 1;
         if (last_y >= LCD_HEIGHT) last_y = LCD_HEIGHT - 1;
-        data->state = LV_INDEV_STATE_PRESSED;
-        sb_core_touch(); /* lights the screen up at night */
+        /* lights the screen up at night; does nothing while it is switched off */
+        data->state = sb_core_touch() ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
     } else {
         data->state = LV_INDEV_STATE_RELEASED;
     }

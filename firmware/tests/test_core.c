@@ -1315,6 +1315,77 @@ TEST(phone_hotspot_closes_when_leaving_on_alarm_and_after_ten_minutes) {
     CHECK(!FAKE.phone_on);
 }
 
+/* ---- Power button */
+
+TEST(power_button_switches_the_screen_and_alarms_switch_it_on) {
+    fake_set_time(2026, 12, 7, MON, 6, 44, 0);
+    sb_core_init();
+    sb_core_net_state(true);
+    config_message("{\"id\":\"a1\",\"time\":\"06:45\",\"days\":127}");
+    sb_core_tick();
+    CHECK(FAKE.brightness == 100);
+    FAKE.button = SB_BUTTON_SHORT;
+    sb_core_tick();
+    CHECK(FAKE.brightness == 0);
+    CHECK(sb_core_view()->screen_off);
+    CHECK(!sb_core_touch()); /* taps do nothing while it is off */
+    FAKE.button = SB_BUTTON_SHORT;
+    sb_core_tick();
+    CHECK(FAKE.brightness == 100);
+    CHECK(sb_core_touch());
+
+    FAKE.button = SB_BUTTON_SHORT;
+    sb_core_tick();
+    CHECK(FAKE.brightness == 0);
+    fake_advance_ms(61000);
+    sb_core_tick();
+    CHECK(FAKE.audio_on);
+    CHECK(FAKE.brightness == 100); /* the alarm shows itself */
+    CHECK(!sb_core_view()->screen_off);
+    FAKE.button = SB_BUTTON_LONG; /* no switching off while it rings */
+    sb_core_tick();
+    CHECK(sb_core_view()->mode == SB_MODE_RINGING);
+    sb_core_power_off_confirm();
+    CHECK(!FAKE.powered_off);
+    CHECK(FAKE.audio_on);
+}
+
+TEST(long_press_asks_before_switching_off) {
+    fake_set_time(2026, 12, 7, MON, 20, 0, 0);
+    sb_core_init();
+    sb_core_net_state(true);
+    config_message("{\"id\":\"a1\",\"time\":\"06:45\",\"days\":127}");
+    FAKE.button = SB_BUTTON_SHORT;
+    sb_core_tick();
+    FAKE.button = SB_BUTTON_LONG; /* also from a dark screen */
+    sb_core_tick();
+    CHECK(sb_core_view()->mode == SB_MODE_POWER_OFF);
+    CHECK(!sb_core_view()->screen_off);
+    CHECK(strstr(sb_core_view()->next, "06:45") != NULL); /* shows which alarm would not ring */
+    sb_core_power_off_cancel();
+    sb_core_tick();
+    CHECK(sb_core_view()->mode == SB_MODE_CLOCK);
+
+    FAKE.button = SB_BUTTON_LONG;
+    sb_core_tick();
+    FAKE.button = SB_BUTTON_SHORT; /* a short press cancels too */
+    sb_core_tick();
+    CHECK(sb_core_view()->mode == SB_MODE_CLOCK);
+    CHECK(!sb_core_view()->screen_off);
+
+    FAKE.button = SB_BUTTON_LONG;
+    sb_core_tick();
+    fake_advance_ms(SB_POWER_ASK_MS + 1000); /* nobody answers */
+    sb_core_tick();
+    CHECK(sb_core_view()->mode == SB_MODE_CLOCK);
+    CHECK(!FAKE.powered_off);
+
+    FAKE.button = SB_BUTTON_LONG;
+    sb_core_tick();
+    sb_core_power_off_confirm();
+    CHECK(FAKE.powered_off);
+}
+
 int main(void) {
     RUN(minute_key_counts_minutes_across_days);
     RUN(matches_respects_weekdays_and_enabled);
@@ -1369,6 +1440,8 @@ int main(void) {
     RUN(day_brightness_is_kept_but_alarms_are_bright);
     RUN(wifi_is_set_up_with_a_phone);
     RUN(phone_hotspot_closes_when_leaving_on_alarm_and_after_ten_minutes);
+    RUN(power_button_switches_the_screen_and_alarms_switch_it_on);
+    RUN(long_press_asks_before_switching_off);
     printf("\n%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }

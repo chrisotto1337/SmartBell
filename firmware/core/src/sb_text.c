@@ -70,6 +70,10 @@ static const char *const TEXT[2][SB_TXT_COUNT] = {
             [SB_TXT_PHONE_SAVED] = "Gespeichert: %s",
             [SB_TXT_PHONE_FAILED] = "Der Hotspot startet gerade nicht.",
             [SB_TXT_PHONE_TIMEOUT] = "Hotspot nach 10 Minuten geschlossen.",
+            [SB_TXT_POWER_TITLE] = "Wecker ausschalten?",
+            [SB_TXT_POWER_WARN] = "Solange er aus ist, klingelt er nicht. Einschalten mit der PWR-Taste.",
+            [SB_TXT_POWER_OFF] = "Ausschalten",
+            [SB_TXT_POWER_CANCEL] = "Abbrechen",
         },
     [SB_LOCALE_EN] =
         {
@@ -140,6 +144,10 @@ static const char *const TEXT[2][SB_TXT_COUNT] = {
             [SB_TXT_PHONE_SAVED] = "Saved: %s",
             [SB_TXT_PHONE_FAILED] = "The hotspot does not start right now.",
             [SB_TXT_PHONE_TIMEOUT] = "Hotspot closed after 10 minutes.",
+            [SB_TXT_POWER_TITLE] = "Switch the clock off?",
+            [SB_TXT_POWER_WARN] = "While it is off, it does not ring. The PWR key switches it on.",
+            [SB_TXT_POWER_OFF] = "Switch off",
+            [SB_TXT_POWER_CANCEL] = "Cancel",
         },
 };
 

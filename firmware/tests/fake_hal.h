@@ -42,6 +42,8 @@ typedef struct {
     sb_wifi_net_t nets[SB_MAX_NETS];
     int wifi_scans;
     bool phone_on, phone_fails;
+    sb_button_t button;
+    bool powered_off;
     sb_phone_t phone_state;
     char phone_saved[SB_WIFI_NAME_LEN];
 } fake_hal_t;

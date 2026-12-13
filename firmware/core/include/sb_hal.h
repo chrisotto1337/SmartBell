@@ -38,7 +38,7 @@ const char *sb_hal_capabilities_json(void);
 
 void sb_hal_log(const char *message);
 
-/** Display brightness in percent (5..100). The core calls it only when the value changes. */
+/** Display brightness in percent (5..100); 0 switches the display off. The core calls it only when the value changes. */
 void sb_hal_display_brightness(int percent);
 
 /** Battery level in percent. Returns false on boards without a battery. */
@@ -47,6 +47,13 @@ bool sb_hal_battery(int *percent, bool *charging);
 /** Downloads and installs firmware from an https URL, then restarts. The core
  *  only calls this when no alarm is due soon. Boards without updates ignore it. */
 void sb_hal_ota_start(const char *url);
+
+/* ---- Power button, on boards that have one (others always return NONE). */
+typedef enum { SB_BUTTON_NONE, SB_BUTTON_SHORT, SB_BUTTON_LONG } sb_button_t;
+/** The last press of the power button since the previous call. */
+sb_button_t sb_hal_power_button(void);
+/** Switches the whole clock off; the power button switches it on again. False if the board cannot. */
+bool sb_hal_power_off(void);
 
 /* ---- Info: free memory in KB, for the info screen. False if the board cannot tell. */
 bool sb_hal_memory(int *internal_kb, int *psram_kb);
