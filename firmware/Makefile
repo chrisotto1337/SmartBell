@@ -10,18 +10,21 @@ LUA_SRC := $(addprefix third_party/lua/,lapi.c lcode.c lctype.c ldebug.c ldo.c l
 	lauxlib.c lbaselib.c lmathlib.c lstrlib.c ltablib.c lutf8lib.c)
 INCLUDES := -Icore/include -Icore/src -Ithird_party/cjson -Ithird_party/lua
 
-third_party/cjson/cJSON.c third_party/lvgl/lvgl.h third_party/lua/lua.h:
+# One stamp file, so parallel make (-j) runs fetch.sh only once.
+FETCHED := third_party/.fetched
+$(FETCHED):
 	./third_party/fetch.sh
+	touch $@
 
 .PHONY: test sim clean
-test: third_party/cjson/cJSON.c third_party/lua/lua.h
+test: $(FETCHED)
 	mkdir -p build/lua
 	$(CC) -std=gnu11 -O1 -g -fsanitize=address,undefined -w -Ithird_party/lua -c $(LUA_SRC) && mv *.o build/lua/
 	$(CC) -std=c11 -Wall -Wextra -Werror -Wno-missing-field-initializers -fsanitize=address,undefined -g \
 		$(INCLUDES) $(CORE_SRC) $(CJSON) build/lua/*.o tests/fake_hal.c tests/test_core.c -lm -o build/test_core
 	./build/test_core
 
-sim: third_party/cjson/cJSON.c third_party/lvgl/lvgl.h third_party/lua/lua.h
+sim: $(FETCHED)
 	$(MAKE) -f sim/sim.mk
 
 clean:
