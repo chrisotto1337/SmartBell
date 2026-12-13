@@ -107,7 +107,7 @@ A member only sees their own devices, alarms, installations and private assets. 
 | Can it break the alarm? | No | No | Guarded, see below |
 
 ### Skins
-Declarative only, no code. Layouts use relative units and can define variants for round and rectangular displays, so one skin can fit several devices. The server validates every skin against a schema.
+Declarative only, no code and (in version 1) no pictures: colors, a pattern drawn by the core, the time style and what to show. A skin can define variants for round and rectangular displays; the server sends each device the resolved version. Other families always get the copy the maintainer approved. Details: [SKINS.md](SKINS.md).
 
 ### Script apps
 A script plus a manifest that lists the permissions it needs (display, touch, sound, timers, storage, network). Scripts only see the core API. They cannot open network connections themselves: requests go through the server, which only allows approved addresses. Every script has CPU and memory limits. The proposed language is Lua (small, easy to sandbox, well known to Claude). This is decided in milestone 4.

@@ -39,6 +39,37 @@ typedef struct {
 
 typedef enum { SB_LOCALE_DE = 0, SB_LOCALE_EN = 1 } sb_locale_t;
 
+/* ---- Skins: colors and simple choices only, see docs/SKINS.md. */
+
+typedef enum {
+    SB_COLOR_BACKGROUND,
+    SB_COLOR_TIME,
+    SB_COLOR_TEXT,
+    SB_COLOR_ACCENT,
+    SB_COLOR_RING,
+    SB_COLOR_RING_TRACK,
+    SB_COLOR_SUN,
+    SB_COLOR_PATTERN,
+    SB_COLOR_ALARM,
+    SB_COLOR_ALARM_TEXT,
+    SB_COLOR_BUTTON,
+    SB_COLOR_BUTTON_TEXT,
+    SB_COLOR_COUNT
+} sb_color_id_t;
+
+typedef enum { SB_PATTERN_NONE, SB_PATTERN_STARS, SB_PATTERN_DOTS, SB_PATTERN_RINGS, SB_PATTERN_RAYS } sb_pattern_t;
+typedef enum { SB_TIME_LIGHT, SB_TIME_BOLD } sb_time_style_t;
+
+typedef struct {
+    uint32_t colors[SB_COLOR_COUNT]; /* 0xRRGGBB */
+    sb_pattern_t pattern;
+    sb_time_style_t time_style;
+    bool show_seconds;
+    bool show_sun;
+    bool show_date;
+    bool show_owner;
+} sb_theme_t;
+
 /** Everything the server tells the device. Stored on the device so alarms work offline. */
 typedef struct {
     bool paired;
@@ -47,4 +78,5 @@ typedef struct {
     int64_t version;
     int alarm_count;
     sb_alarm_t alarms[SB_MAX_ALARMS];
+    sb_theme_t theme;
 } sb_config_t;

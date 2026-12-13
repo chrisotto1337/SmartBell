@@ -7,7 +7,9 @@ export type Route =
   | { name: "family" }
   | { name: "platform" }
   | { name: "pair"; memberId: string | null }
-  | { name: "device"; id: string };
+  | { name: "device"; id: string }
+  | { name: "skins"; deviceId: string | null }
+  | { name: "skin"; id: string | null; preset: string | null };
 
 function parse(hash: string): Route {
   const [path = "", query = ""] = hash.replace(/^#\/?/, "").split("?");
@@ -19,6 +21,8 @@ function parse(hash: string): Route {
   if (first === "platform") return { name: "platform" };
   if (first === "pair") return { name: "pair", memberId: params.get("member") };
   if (first === "device" && second) return { name: "device", id: second };
+  if (first === "skins") return { name: "skins", deviceId: params.get("device") };
+  if (first === "skin") return { name: "skin", id: second && second !== "new" ? second : null, preset: params.get("preset") };
   return { name: "home" };
 }
 

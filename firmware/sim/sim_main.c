@@ -130,6 +130,7 @@ EXPORT(sim_pointer) void sim_pointer(int x, int y, int pressed) {
 }
 
 EXPORT(sim_net_state) void sim_net_state(int connected) { sb_core_net_state(connected != 0); }
+EXPORT(sim_dismiss) void sim_dismiss(void) { sb_core_dismiss(); }
 EXPORT(sim_net_message) void sim_net_message(const char *json) { sb_core_net_message(json); }
 EXPORT(sim_device_id) const char *sim_device_id(void) { return sb_core_device_id(); }
 EXPORT(sim_alloc) void *sim_alloc(size_t size) { return malloc(size); }

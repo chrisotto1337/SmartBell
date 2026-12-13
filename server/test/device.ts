@@ -36,8 +36,8 @@ export class FakeDevice {
     this.ws!.send(JSON.stringify(msg));
   }
 
-  hello(secret = this.secret) {
-    this.send({ type: "hello", deviceId: this.connectedAs, secret, fw: "0.2.0", caps: { board: "test" } });
+  hello(secret = this.secret, caps: object = { board: "test" }) {
+    this.send({ type: "hello", deviceId: this.connectedAs, secret, fw: "0.2.0", caps });
   }
 
   /** Waits for the next message of a type, skipping others. */

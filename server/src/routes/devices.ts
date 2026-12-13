@@ -15,6 +15,7 @@ import {
 import type { AppEnv } from "../env";
 import { requireSession } from "../session";
 import { DAY, newId, now } from "../util";
+import { getSkin, nameFor, visibleTo } from "../skins";
 import { readJson } from "./json";
 
 export const devices = new Hono<AppEnv>();
@@ -38,6 +39,7 @@ function alarmJson(a: AlarmRow) {
 }
 
 async function deviceJson(c: Context<AppEnv>, d: DeviceRow, owner: MemberRow) {
+  const skin = d.skin_id ? await getSkin(c.env.DB, d.skin_id) : null;
   return {
     id: d.id,
     name: d.name,
@@ -47,6 +49,7 @@ async function deviceJson(c: Context<AppEnv>, d: DeviceRow, owner: MemberRow) {
     pairedAt: d.paired_at,
     lastSeenAt: d.last_seen_at,
     online: await isOnline(c.env, d.id),
+    skin: skin && visibleTo(skin, owner) ? { id: skin.id, name: nameFor(skin, owner) } : null,
   };
 }
 
@@ -145,9 +148,22 @@ devices.get("/:id", async (c) => {
 devices.patch("/:id", async (c) => {
   const found = await loadDevice(c, c.req.param("id"));
   if (!found) return c.json({ error: "not_found" }, 404);
-  const body = await readJson<{ name?: unknown }>(c);
-  if (!isValidName(body?.name)) return c.json({ error: "invalid_input" }, 400);
-  await c.env.DB.prepare("UPDATE devices SET name = ? WHERE id = ?").bind(body.name.trim(), found.device.id).run();
+  const body = await readJson<{ name?: unknown; skinId?: unknown }>(c);
+  if (!body || (body.name === undefined && body.skinId === undefined)) return c.json({ error: "invalid_input" }, 400);
+  if (body.name !== undefined) {
+    if (!isValidName(body.name)) return c.json({ error: "invalid_input" }, 400);
+    await c.env.DB.prepare("UPDATE devices SET name = ? WHERE id = ?").bind(body.name.trim(), found.device.id).run();
+  }
+  if (body.skinId !== undefined) {
+    if (body.skinId !== null) {
+      if (typeof body.skinId !== "string") return c.json({ error: "invalid_input" }, 400);
+      const skin = await getSkin(c.env.DB, body.skinId);
+      // The clock's owner must be allowed to use the skin, not just the caller.
+      if (!skin || !visibleTo(skin, found.owner)) return c.json({ error: "not_found" }, 404);
+    }
+    await c.env.DB.prepare("UPDATE devices SET skin_id = ? WHERE id = ?").bind(body.skinId, found.device.id).run();
+    await configChanged(c.env, found.device.id);
+  }
   return c.json({ ok: true });
 });
 

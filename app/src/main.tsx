@@ -11,6 +11,8 @@ import { HomeScreen } from "./screens/home";
 import { DeviceScreen } from "./screens/device";
 import { PairScreen } from "./screens/pair";
 import { PlatformScreen } from "./screens/platform";
+import { SkinEditor } from "./screens/skin-editor";
+import { SkinsScreen } from "./screens/skins";
 import { Screen } from "./ui";
 
 type Session = { status: "loading" } | { status: "out"; setupNeeded: boolean } | { status: "in"; me: Me };
@@ -48,6 +50,8 @@ function App() {
   if (r.name === "platform" && me.member.isMaintainer) return <PlatformScreen />;
   if (r.name === "pair") return <PairScreen memberId={r.memberId} />;
   if (r.name === "device") return <DeviceScreen id={r.id} />;
+  if (r.name === "skins") return <SkinsScreen deviceId={r.deviceId} />;
+  if (r.name === "skin") return <SkinEditor key={r.id ?? `new-${r.preset}`} id={r.id} presetId={r.preset} me={me} />;
   return <HomeScreen me={me} onSignedOut={refresh} />;
 }
 

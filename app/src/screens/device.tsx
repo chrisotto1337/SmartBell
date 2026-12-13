@@ -88,6 +88,14 @@ export function DeviceScreen({ id }: { id: string }) {
       </section>
 
       <section>
+        <h2>{t("device.skin")}</h2>
+        <a href={`#/skins?device=${id}`} class="link-row links">
+          <span>{device.skin?.name ?? t("skins.default")}</span>
+          <span class="quiet">{t("device.changeSkin")}</span>
+        </a>
+      </section>
+
+      <section>
         <h2>{t("device.settings")}</h2>
         <form
           class="form inline-form"

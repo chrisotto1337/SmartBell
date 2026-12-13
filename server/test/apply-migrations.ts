@@ -5,7 +5,7 @@ await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
 
 beforeEach(async () => {
   await env.DB.batch(
-    ["alarms", "pairing_attempts", "pairing_codes", "devices", "auth_challenges", "sessions", "invitations", "passkeys", "members", "families"].map((t) =>
+    ["skins", "alarms", "pairing_attempts", "pairing_codes", "devices", "auth_challenges", "sessions", "invitations", "passkeys", "members", "families"].map((t) =>
       env.DB.prepare(`DELETE FROM ${t}`),
     ),
   );

@@ -16,7 +16,7 @@ Die Geräteoberfläche (rund, 466 × 466) läuft im Browser. Der Simulator wird 
 
 **Fertig, wenn:** ein Mitglied in der App eine Weckzeit einstellt und sein Simulator zu dieser Zeit klingelt.
 
-### M3 Skins
+### M3 Skins (gebaut)
 Skin-Format für runde und eckige Displays, private und öffentliche Skins, Teilen, Vorschau in der App.
 
 **Fertig, wenn:** ein Mitglied einen Skin erstellt, ihn auf seinem Simulator nutzt und ein anderes Mitglied ihn nach Freigabe durch den Maintainer installieren kann.

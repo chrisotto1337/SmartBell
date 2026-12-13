@@ -1,5 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
-import { api, type Invite } from "../api";
+import { api, type Invite, type PendingSkin } from "../api";
+import { SkinThumb } from "../skin-preview";
 import { formatDate, t } from "../i18n";
 import { Field, Notice, Screen, useAction } from "../ui";
 import { InviteSheet } from "./invite-sheet";
@@ -13,7 +14,12 @@ export function PlatformScreen() {
   const [sheet, setSheet] = useState<{ nickname: string; invite: Invite } | null>(null);
   const { busy, error, run } = useAction();
 
-  const load = () => api.families().then((r) => setFamilies(r.families));
+  const [pending, setPending] = useState<PendingSkin[]>([]);
+  const review = useAction();
+  const load = () => {
+    api.pendingSkins().then((r) => setPending(r.skins)).catch(() => {});
+    return api.families().then((r) => setFamilies(r.families));
+  };
   useEffect(() => void load(), []);
 
   return (
@@ -33,6 +39,31 @@ export function PlatformScreen() {
             </li>
           ))}
         </ul>
+      </section>
+
+      <section>
+        <h2>{t("review.title")}</h2>
+        {pending.length === 0 && <p class="quiet">{t("review.empty")}</p>}
+        <ul class="rows">
+          {pending.map((s) => (
+            <li key={s.id} class="row review-row">
+              <SkinThumb theme={s.theme} size={72} />
+              <div class="review-info">
+                <strong>{s.name}</strong>
+                <div class="quiet">{t("review.from", { author: s.author, family: s.family })}</div>
+                <div class="review-actions">
+                  <button class="secondary" disabled={s.problems.length > 0} onClick={() => review.run(async () => { await api.reviewSkin(s.id, "approve"); await load(); })}>
+                    {t("review.approve")}
+                  </button>
+                  <button class="text danger" onClick={() => review.run(async () => { await api.reviewSkin(s.id, "reject"); await load(); })}>
+                    {t("review.reject")}
+                  </button>
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <Notice error={review.error} />
       </section>
 
       <section>

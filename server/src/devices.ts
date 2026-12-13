@@ -1,4 +1,6 @@
+import { getMember } from "./db";
 import type { Bindings } from "./env";
+import { deviceSkin } from "./skins";
 import { now } from "./util";
 
 export interface DeviceRow {
@@ -11,6 +13,7 @@ export interface DeviceRow {
   config_version: number;
   paired_at: number;
   last_seen_at: number | null;
+  skin_id: string | null;
 }
 
 export interface AlarmRow {
@@ -45,11 +48,9 @@ export async function listAlarms(db: D1Database, deviceId: string): Promise<Alar
 
 /** What the device receives. Must match firmware/core/include/sb_config.h. */
 export async function deviceConfig(db: D1Database, device: DeviceRow) {
-  const owner = await db
-    .prepare("SELECT nickname, locale FROM members WHERE id = ?")
-    .bind(device.member_id)
-    .first<{ nickname: string; locale: string | null }>();
+  const owner = await getMember(db, device.member_id);
   const alarms = await listAlarms(db, device.id);
+  const skin = owner ? await deviceSkin(db, device.skin_id, owner, device.capabilities) : undefined;
   return {
     owner: owner?.nickname ?? "",
     locale: owner?.locale === "en" ? "en" : "de",
@@ -63,6 +64,7 @@ export async function deviceConfig(db: D1Database, device: DeviceRow) {
       sound: a.sound,
       label: a.label,
     })),
+    ...(skin ? { skin } : {}),
   };
 }
 

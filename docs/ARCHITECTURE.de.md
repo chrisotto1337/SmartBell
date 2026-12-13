@@ -107,7 +107,7 @@ Ein Mitglied sieht nur seine eigenen Geräte, Weckzeiten, Installationen und pri
 | Kann es den Alarm stören? | Nein | Nein | Abgesichert, siehe unten |
 
 ### Skins
-Nur Beschreibung, kein Code. Layouts nutzen relative Maße und können Varianten für runde und eckige Displays haben, damit ein Skin auf mehrere Geräte passt. Der Server prüft jeden Skin gegen ein Schema.
+Nur Beschreibung, kein Code und (in Version 1) keine Bilder: Farben, ein Muster, das der Kern zeichnet, der Stil der Uhrzeit und was angezeigt wird. Ein Skin kann Varianten für runde und eckige Displays haben; der Server schickt jedem Gerät die aufgelöste Fassung. Andere Familien bekommen immer die Kopie, die der Maintainer freigegeben hat. Details: [SKINS.de.md](SKINS.de.md).
 
 ### Skript-Apps
 Ein Skript plus eine Beschreibung, welche Rechte es braucht (Display, Touch, Ton, Timer, Speicher, Netzwerk). Skripte sehen nur die Schnittstelle des Kerns. Sie können keine eigenen Netzwerkverbindungen öffnen: Anfragen laufen über den Server, der nur freigegebene Adressen erlaubt. Jedes Skript hat Grenzen für Rechenzeit und Speicher. Vorgeschlagene Sprache ist Lua (klein, gut abzuschotten, Claude kennt sie gut). Die Entscheidung fällt in Meilenstein 4.

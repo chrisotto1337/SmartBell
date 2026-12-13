@@ -12,7 +12,7 @@ typedef struct {
     bool audio_on;
     char sound[16];
     char keys[FAKE_MAX_KEYS][32];
-    char values[FAKE_MAX_KEYS][4096];
+    char values[FAKE_MAX_KEYS][8192];
     char sent[FAKE_MAX_SENT][1024];
     int sent_count;
 } fake_hal_t;

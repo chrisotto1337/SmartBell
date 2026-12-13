@@ -11,7 +11,9 @@ const W = 466;
 const H = 466;
 
 const params = new URLSearchParams(location.search);
-const slot = params.get("slot") ?? "1";
+/** Preview mode: embedded in the app's skin editor, no network, no sound. */
+const preview = params.has("preview");
+const slot = preview ? "preview" : (params.get("slot") ?? "1");
 const prefix = `smartbell.sim.${slot}.`;
 const de = !navigator.language.toLowerCase().startsWith("en");
 
@@ -82,6 +84,7 @@ interface Exports {
   sim_tick(): void;
   sim_pointer(x: number, y: number, pressed: number): void;
   sim_net_state(connected: number): void;
+  sim_dismiss(): void;
   sim_net_message(ptr: number): void;
   sim_device_id(): number;
   sim_alloc(size: number): number;
@@ -126,7 +129,7 @@ const env = {
     return 1;
   },
   js_random: (ptr: number, len: number) => crypto.getRandomValues(bytes().subarray(ptr, ptr + len)),
-  js_audio_start: (ptr: number) => audio.start(readString(ptr)),
+  js_audio_start: (ptr: number) => (preview ? undefined : audio.start(readString(ptr))),
   js_audio_stop: () => audio.stop(),
   js_storage_read: (keyPtr: number, buf: number, len: number) => {
     const value = localStorage.getItem(prefix + readString(keyPtr));
@@ -231,9 +234,51 @@ async function boot() {
   const deviceId = readString(wasm.sim_device_id());
   $("device-id").textContent = `${TEXT.device}: ${deviceId}`;
   showStatus(false);
-  connect(deviceId);
+  if (!preview) connect(deviceId);
   // setInterval keeps running (slower) in background tabs, so alarms still ring.
   setInterval(() => wasm.sim_tick(), 30);
+}
+
+/* ---- Preview: the app sends a skin, the real core shows it. */
+
+let previewOwner = "SmartBell";
+let previewLocale = de ? "de" : "en";
+
+function previewConfig(skin: unknown, ring: boolean) {
+  const d = new Date(Date.now() + offsetMs);
+  const now = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  const alarms = ring
+    ? [{ id: `preview-${Date.now()}`, time: now, days: 0x7f, label: "", sound: "chime" }]
+    : [{ id: "sample", time: "06:45", days: 0x7f }];
+  return JSON.stringify({
+    type: "config",
+    config: { owner: previewOwner, locale: previewLocale, version: Date.now(), alarms, skin },
+  });
+}
+
+function startPreview() {
+  Object.keys(localStorage)
+    .filter((k) => k.startsWith(prefix))
+    .forEach((k) => localStorage.removeItem(k));
+  document.body.dataset.preview = "true";
+  addEventListener("message", (event) => {
+    if (event.origin !== location.origin || event.data?.type !== "smartbell-preview") return;
+    const { skin, owner, locale, ring } = event.data;
+    if (typeof owner === "string") previewOwner = owner;
+    if (locale === "de" || locale === "en") previewLocale = locale;
+    if (!ring) wasm.sim_dismiss();
+    withString(previewConfig(skin, Boolean(ring)), (ptr) => wasm.sim_net_message(ptr));
+  });
+  parent.postMessage({ type: "smartbell-preview-ready" }, location.origin);
+}
+
+if (preview) {
+  power.hidden = true;
+  boot().then(() => {
+    wasm.sim_net_state(1); // looks connected; messages go nowhere
+    withString(previewConfig(undefined, false), (ptr) => wasm.sim_net_message(ptr));
+    startPreview();
+  });
 }
 
 // Browsers only allow sound after a tap, so the simulator starts with one.

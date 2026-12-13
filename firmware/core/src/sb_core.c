@@ -12,7 +12,7 @@
 #define KEY_ID "dev_id"
 #define KEY_SECRET "dev_secret"
 #define KEY_CONFIG "config"
-#define CONFIG_JSON_MAX 4096
+#define CONFIG_JSON_MAX 8192
 
 static struct {
     char device_id[40];
@@ -70,10 +70,12 @@ static void load_config(void) {
     static char json[CONFIG_JSON_MAX];
     memset(&S.config, 0, sizeof(S.config));
     S.config.locale = sb_hal_default_locale();
+    sb_theme_default(&S.config.theme);
     if (sb_hal_storage_read(KEY_CONFIG, json, sizeof(json)) && !sb_config_parse(json, &S.config)) {
         sb_hal_log("stored config is broken, ignoring it");
         memset(&S.config, 0, sizeof(S.config));
         S.config.locale = sb_hal_default_locale();
+        sb_theme_default(&S.config.theme);
     }
 }
 
@@ -197,6 +199,7 @@ static void build_view(const sb_time_t *now, bool time_known) {
     v->online = S.online;
     v->time_known = time_known;
     v->second = time_known ? now->second : 0;
+    v->theme = S.config.theme;
     strncpy(v->owner, S.config.owner, sizeof(v->owner));
     strncpy(v->code, S.pairing_code, sizeof(v->code));
 
