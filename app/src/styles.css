@@ -1016,3 +1016,27 @@ a.button {
   padding: 0.85rem 0;
   border-bottom: 1px solid var(--night-line);
 }
+
+/* Night mode */
+.switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 2.75rem;
+}
+
+.night-times {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+input[type="range"] {
+  width: 100%;
+  accent-color: var(--dawn);
+}
+
+.battery-low {
+  color: var(--rose);
+}

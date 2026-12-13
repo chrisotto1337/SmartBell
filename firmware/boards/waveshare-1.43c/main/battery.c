@@ -1,0 +1,43 @@
+/* Battery voltage through the on-board divider on GPIO 4 (ADC1 channel 3). */
+#include "board.h"
+#include "board_io.h"
+#include "esp_adc/adc_cali.h"
+#include "esp_adc/adc_cali_scheme.h"
+#include "esp_adc/adc_oneshot.h"
+#include "esp_log.h"
+
+static const char *TAG = "battery";
+static adc_oneshot_unit_handle_t unit;
+static adc_cali_handle_t cali;
+static bool ready;
+
+static void battery_init(void) {
+    ready = true;
+    const adc_oneshot_unit_init_cfg_t unit_cfg = {.unit_id = ADC_UNIT_1};
+    if (adc_oneshot_new_unit(&unit_cfg, &unit) != ESP_OK) {
+        unit = NULL;
+        return;
+    }
+    const adc_oneshot_chan_cfg_t chan = {.atten = ADC_ATTEN_DB_12, .bitwidth = ADC_BITWIDTH_DEFAULT};
+    adc_oneshot_config_channel(unit, ADC_CHANNEL_3, &chan);
+    const adc_cali_curve_fitting_config_t cali_cfg = {
+        .unit_id = ADC_UNIT_1, .chan = ADC_CHANNEL_3, .atten = ADC_ATTEN_DB_12, .bitwidth = ADC_BITWIDTH_DEFAULT};
+    if (adc_cali_create_scheme_curve_fitting(&cali_cfg, &cali) != ESP_OK) cali = NULL;
+    ESP_LOGI(TAG, "battery ADC ready");
+}
+
+int battery_millivolts(void) {
+    if (!ready) battery_init();
+    if (!unit) return 0;
+    int sum = 0;
+    for (int i = 0; i < 8; i++) {
+        int raw = 0, mv = 0;
+        if (adc_oneshot_read(unit, ADC_CHANNEL_3, &raw) != ESP_OK) return 0;
+        if (cali && adc_cali_raw_to_voltage(cali, raw, &mv) == ESP_OK) {
+            sum += mv;
+        } else {
+            sum += raw * 3100 / 4095;
+        }
+    }
+    return sum / 8 * BAT_DIVIDER;
+}

@@ -153,7 +153,9 @@ A device keeps one WebSocket open to `/api/device/ws?id=<device id>`. The server
 |---|---|---|
 | device → server | `{"type":"hello","deviceId","secret","fw","caps","configVersion"}` | First message after connecting. The device creates its id and a 256-bit secret on first boot; the server only stores a hash of the secret. |
 | server → device | `{"type":"pairing","code":"482913"}` | Unknown device: shows this code. Codes last 10 minutes and are renewed while the device waits. |
-| server → device | `{"type":"config","config":{…}}` | Paired: owner, language and alarms. Sent after hello and after every change. The device stores it, so alarms work without Wi-Fi. |
+| server → device | `{"type":"config","config":{…}}` | Paired: owner, language, alarms, skin, night mode, app list and, if there is one, a newer firmware. Sent after hello and after every change. The device stores it, so alarms work without Wi-Fi. |
+| server → device | `{"type":"app","id","version","code"}` | Code of one approved app, after each config. |
+| device → server | `{"type":"status","battery","charging"}` | Battery in percent, after hello and when it changes by 5 or more. |
 | device → server | `{"type":"ring","alarmId","event"}` | `started`, `resumed`, `snoozed`, `dismissed`, `timeout`. A one-time alarm is switched off after it rang. |
 | server → device | `{"type":"unpaired"}` | The device forgets its alarms and asks for a new code. |
 | server → device | `{"type":"error","code":"auth"}` | Wrong secret, the connection is closed. |

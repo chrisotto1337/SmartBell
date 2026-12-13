@@ -33,10 +33,12 @@ Project website describing SmartBell, with a gallery of public skins and apps (n
 
 ## With hardware
 
-### M6 Firmware on the prototype board
+### M6 Firmware on the prototype board (built, not yet tested on hardware)
 Core firmware on the Waveshare 1.43C: board layer, pairing, alarm without Wi-Fi, night mode, battery, updates over Wi-Fi with automatic rollback.
 
 **Done when:** the board rings reliably for a week, also after a Wi-Fi outage, and receives an update from GitHub.
+
+**Built:** board layer in `firmware/boards/waveshare-1.43c/` (compiles in CI), night mode and battery in core, server and app, firmware releases from GitHub tags with update offers from the server. **Still open:** the first board. Pins and the battery divider need checking, see the board README.
 
 ### M7 Plugins
 Plugin host with `elf_loader`, signing in CI, admin approval, safe mode.

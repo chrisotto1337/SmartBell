@@ -50,6 +50,7 @@ canvas {
   background: #000;
   touch-action: none;
   cursor: pointer;
+  transition: filter 0.6s ease;
 }
 
 body[data-ringing] .device {

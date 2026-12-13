@@ -40,5 +40,8 @@
         "DeviceConnection"
       ]
     }
-  ]
+  ],
+  "vars": {
+    "FIRMWARE_REPO": "chrisotto1337/SmartBell"
+  }
 }

@@ -33,10 +33,12 @@ Projektseite, die SmartBell beschreibt, mit einer Galerie öffentlicher Skins un
 
 ## Mit Hardware
 
-### M6 Firmware auf dem Prototyp-Board
+### M6 Firmware auf dem Prototyp-Board (gebaut, noch nicht auf Hardware getestet)
 Kern-Firmware auf dem Waveshare 1.43C: Board-Schicht, Koppeln, Alarm ohne WLAN, Nachtmodus, Akku, Updates über WLAN mit automatischem Rückfall.
 
 **Fertig, wenn:** das Board eine Woche lang zuverlässig weckt, auch nach einem WLAN-Ausfall, und ein Update von GitHub erhält.
+
+**Gebaut:** Board-Schicht in `firmware/boards/waveshare-1.43c/` (kompiliert in der CI), Nachtmodus und Akku in Kern, Server und App, Firmware-Releases aus GitHub-Tags mit Update-Angebot vom Server. **Noch offen:** das erste Board. Pins und Akku-Teiler müssen geprüft werden, siehe Board-README.
 
 ### M7 Plugins
 Plugin-Lader mit `elf_loader`, Signatur in der CI, Freigabe durch den Admin, Notfallmodus.

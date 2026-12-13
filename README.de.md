@@ -8,7 +8,7 @@ Jeder SmartBell hat ein rundes Touch-Display und gehört einem Kind. Es richtet 
 
 ## Stand
 
-Meilensteine 1 bis 4 sind gebaut: Familien, Anmeldung mit Face ID, Wecker per Code verbinden, Weckzeiten aus der App, Skins und Skript-Apps, die Kinder bauen und teilen. Der Firmware-Kern läuft schon, bis die Hardware da ist im Browser-Simulator unter `/sim/`.
+Gebaut sind: Familien, Anmeldung mit Face ID, Wecker per Code verbinden, Weckzeiten aus der App, Nachtmodus, Skins und Skript-Apps, die Kinder bauen und teilen, und die Projektseite. Der Firmware-Kern läuft im Browser-Simulator unter `/sim/`. Die Firmware für das Waveshare 1.43C kompiliert und wartet auf ihr erstes Board.
 
 ## Dokumentation
 

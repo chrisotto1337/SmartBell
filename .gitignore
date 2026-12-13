@@ -24,3 +24,10 @@ server/wrangler.deploy.json
 # Simulator build output
 app/public/sim/smartbell.wasm
 firmware/build/
+
+# ESP-IDF
+firmware/boards/*/build/
+firmware/boards/*/managed_components/
+firmware/boards/*/sdkconfig
+firmware/boards/*/sdkconfig.old
+firmware/boards/*/dependencies.lock

@@ -19,6 +19,7 @@ static const char *const TEXT[2][SB_TXT_COUNT] = {
             [SB_TXT_CLOCK] = "Uhr",
             [SB_TXT_APP_ERROR] = "Die App hat einen Fehler:",
             [SB_TXT_APP_MISSING] = "Die App ist noch nicht da. Ist der Wecker verbunden?",
+            [SB_TXT_BATTERY_LOW] = "Akku fast leer, bitte laden",
         },
     [SB_LOCALE_EN] =
         {
@@ -38,6 +39,7 @@ static const char *const TEXT[2][SB_TXT_COUNT] = {
             [SB_TXT_CLOCK] = "Clock",
             [SB_TXT_APP_ERROR] = "The app has a problem:",
             [SB_TXT_APP_MISSING] = "The app has not arrived yet. Is the clock connected?",
+            [SB_TXT_BATTERY_LOW] = "Battery low, please charge",
         },
 };
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { api, type Alarm, type AlarmInput, type Device, type Sound } from "../api";
+import { api, type Alarm, type AlarmInput, type Device, type Night, type Sound } from "../api";
 import { daysText, t } from "../i18n";
 import { go } from "../router";
 import { previewSound } from "../sim/audio";
@@ -45,6 +45,15 @@ export function DeviceScreen({ id }: { id: string }) {
           <span class={device.online ? "dot dot-on" : "dot"} aria-hidden="true" />
           {device.owner.nickname}, {device.online ? t("clocks.online") : t("clocks.offline")}
         </p>
+        {device.battery && (
+          <p class={device.battery.percent <= 15 && !device.battery.charging ? "quiet battery-low" : "quiet"}>
+            {device.battery.percent <= 15 && !device.battery.charging
+              ? t("device.batteryLow")
+              : t(device.battery.charging ? "device.batteryCharging" : "device.battery", {
+                  percent: String(device.battery.percent),
+                })}
+          </p>
+        )}
       </header>
 
       <section>
@@ -94,6 +103,16 @@ export function DeviceScreen({ id }: { id: string }) {
           <span class="quiet">{t("device.changeSkin")}</span>
         </a>
       </section>
+
+      <NightSection
+        night={device.night}
+        onSave={(night) =>
+          action.run(async () => {
+            await api.setNight(id, night);
+            await load();
+          })
+        }
+      />
 
       <section>
         <h2>{t("device.apps")}</h2>
@@ -297,5 +316,69 @@ function AlarmEditor({
         </div>
       </form>
     </dialog>
+  );
+}
+
+function NightSection({ night, onSave }: { night: Night; onSave: (night: Night) => void }) {
+  const [draft, setDraft] = useState(night);
+  useEffect(() => setDraft(night), [night.enabled, night.from, night.to, night.brightness]);
+  const changed = JSON.stringify(draft) !== JSON.stringify(night);
+  return (
+    <section>
+      <h2>{t("device.night")}</h2>
+      <p class="quiet">{t("device.nightHint")}</p>
+      <form
+        class="form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSave(draft);
+        }}
+      >
+        <label class="switch-row">
+          <span>{t("device.nightOn")}</span>
+          <span class="switch">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={draft.enabled}
+              onChange={(e) => setDraft({ ...draft, enabled: e.currentTarget.checked })}
+            />
+            <span aria-hidden="true" />
+          </span>
+        </label>
+        {draft.enabled && (
+          <>
+            <div class="night-times">
+              <Field label={t("device.nightFrom")}>
+                {(p) => (
+                  <input {...p} type="time" required value={draft.from} onInput={(e) => setDraft({ ...draft, from: e.currentTarget.value })} />
+                )}
+              </Field>
+              <Field label={t("device.nightTo")}>
+                {(p) => (
+                  <input {...p} type="time" required value={draft.to} onInput={(e) => setDraft({ ...draft, to: e.currentTarget.value })} />
+                )}
+              </Field>
+            </div>
+            <Field label={`${t("device.nightBrightness")}: ${draft.brightness} %`}>
+              {(p) => (
+                <input
+                  {...p}
+                  type="range"
+                  min={5}
+                  max={60}
+                  step={5}
+                  value={draft.brightness}
+                  onInput={(e) => setDraft({ ...draft, brightness: Number(e.currentTarget.value) })}
+                />
+              )}
+            </Field>
+          </>
+        )}
+        <button class="secondary" disabled={!changed}>
+          {t("device.save")}
+        </button>
+      </form>
+    </section>
   );
 }
