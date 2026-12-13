@@ -6,7 +6,7 @@ Meilensteine 1 bis 5 brauchen keine Hardware. Jeder Meilenstein hat ein klares �
 
 ## Ohne Hardware
 
-### M1 Fundament
+### M1 Fundament (gebaut)
 Aufbau des Repositorys, CI, Server auf Cloudflare mit Datenbank, Familien, Mitglieder und Einladungen, Anmeldung mit Passkeys, Admin-Ansicht, Grundgerüst der App auf Deutsch und Englisch. Ausgerollt über GitHub.
 
 **Fertig, wenn:** der Familien-Admin die Familie anlegt, drei Mitglieder einlädt und sich jedes mit Face ID auf seinem eigenen iPhone oder iPad anmeldet und nur sein eigenes Profil sieht.

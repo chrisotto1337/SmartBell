@@ -6,7 +6,7 @@ Milestones 1 to 5 need no hardware. Each milestone has a clear "done when".
 
 ## Without hardware
 
-### M1 Foundation
+### M1 Foundation (built)
 Repository structure, CI, server on Cloudflare with database, families, members and invitations, login with passkeys, admin view, app shell in German and English. Deployed from GitHub.
 
 **Done when:** the family admin creates the family, invites three members, each logs in with Face ID on their own iPhone or iPad and sees only their own profile.

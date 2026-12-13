@@ -1,0 +1,26 @@
+{
+  "name": "smartbell",
+  "private": true,
+  "workspaces": [
+    "app",
+    "server"
+  ],
+  "scripts": {
+    "build": "npm run build -w app",
+    "dev": "npm run build -w app && npm run dev -w server",
+    "typecheck": "npm run typecheck -w app && npm run typecheck -w server",
+    "test": "npm run test -w server",
+    "check": "npm run typecheck && npm run build && npm test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "allowScripts": {
+    "esbuild@0.28.1": true,
+    "esbuild@0.28.2": true,
+    "workerd@1.20260815.1": true,
+    "workerd@1.20261127.1": true,
+    "sharp@0.35.2": true,
+    "sharp@0.35.5": true
+  }
+}

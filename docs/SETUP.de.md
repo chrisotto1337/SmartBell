@@ -1,0 +1,56 @@
+# SmartBell einrichten
+
+> English version: [SETUP.md](SETUP.md)
+
+SmartBell rollt sich selbst von GitHub zu Cloudflare aus. Das richtest du nur einmal ein.
+
+## 1. Cloudflare-API-Token
+
+Im Cloudflare-Dashboard: **My Profile → API Tokens → Create Token**.
+
+Nimm die Vorlage **Edit Cloudflare Workers** und füge eine Berechtigung hinzu:
+
+| Bereich | Berechtigung | Zugriff |
+|---|---|---|
+| Account | D1 | Edit |
+
+Beschränke den Token auf dein Konto und erstelle ihn. Kopier ihn sofort, Cloudflare zeigt ihn nur einmal.
+
+Deine **Account ID** steht rechts in der Übersicht von Workers & Pages.
+
+## 2. GitHub-Secrets
+
+In diesem Repository: **Settings → Secrets and variables → Actions → New repository secret**.
+
+| Name | Wert |
+|---|---|
+| `CLOUDFLARE_API_TOKEN` | der Token aus Schritt 1 |
+| `CLOUDFLARE_ACCOUNT_ID` | deine Account ID |
+| `SMARTBELL_SETUP_TOKEN` | ein langes, zufälliges Passwort, das du dir ausdenkst, zum Beispiel aus deinem Passwort-Manager |
+
+Der Einrichtungscode wird nur einmal gebraucht, um die erste Familie anzulegen. Danach ist die Einrichtung automatisch abgeschaltet.
+
+## 3. Ausrollen
+
+Führe einen Pull Request in `main` zusammen (oder starte den Workflow neu). Der Job **Deploy to Cloudflare**:
+
+1. legt beim ersten Mal die Datenbank an, gespeichert in der EU,
+2. spielt Änderungen an der Datenbank ein,
+3. rollt Server und App aus,
+4. speichert den Einrichtungscode als Cloudflare-Secret.
+
+Im Log des Jobs steht die Adresse, meistens `https://smartbell.<deine-subdomain>.workers.dev`.
+
+## 4. Erste Familie
+
+1. Öffne die Adresse auf deinem iPhone. SmartBell zeigt **SmartBell einrichten**.
+2. Gib den Einrichtungscode, einen Familiennamen und deinen Spitznamen ein.
+3. Tippe auf **Zugang anlegen** und bestätige mit Face ID.
+4. In Safari: **Teilen → Zum Home-Bildschirm**. Ab dann öffnet sich SmartBell wie eine App.
+5. **Familie verwalten → Jemanden einladen**: eine Einladung pro Kind. Öffne den Link oder scanne den QR-Code auf seinem iPhone oder iPad.
+
+## Gut zu wissen
+
+- **Passkeys gehören zur Adresse.** Ziehst du SmartBell später auf eine eigene Domain um, braucht jeder einmal eine neue Einladung. Wenn du eine eigene Domain willst, richtest du sie am besten ein, bevor du die Kinder einlädst.
+- **iPhone oder iPad verloren:** In **Familie verwalten** auf **Überall abmelden** tippen, dann **Neue Einladung**.
+- **Lokale Entwicklung:** siehe `CLAUDE.md`.

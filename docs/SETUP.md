@@ -1,0 +1,56 @@
+# Setting up SmartBell
+
+> German version: [SETUP.de.md](SETUP.de.md)
+
+SmartBell deploys itself from GitHub to Cloudflare. You only do this once.
+
+## 1. Cloudflare API token
+
+In the Cloudflare dashboard: **My Profile → API Tokens → Create Token**.
+
+Start from the template **Edit Cloudflare Workers** and add one permission:
+
+| Scope | Permission | Access |
+|---|---|---|
+| Account | D1 | Edit |
+
+Restrict it to your account and create the token. Copy it right away, Cloudflare shows it only once.
+
+Your **Account ID** is on the right side of the Workers & Pages overview.
+
+## 2. GitHub secrets
+
+In this repository: **Settings → Secrets and variables → Actions → New repository secret**.
+
+| Name | Value |
+|---|---|
+| `CLOUDFLARE_API_TOKEN` | the token from step 1 |
+| `CLOUDFLARE_ACCOUNT_ID` | your account ID |
+| `SMARTBELL_SETUP_TOKEN` | a long random password you make up, for example from your password manager |
+
+The setup token is only used once, to create the first family. After that, setup is switched off automatically.
+
+## 3. Deploy
+
+Merge a pull request into `main` (or re-run the workflow). The **Deploy to Cloudflare** job:
+
+1. creates the database on the first run, stored in the EU,
+2. applies database changes,
+3. deploys the server and the app,
+4. stores the setup token as a Cloudflare secret.
+
+The job log shows the address, usually `https://smartbell.<your-subdomain>.workers.dev`.
+
+## 4. First family
+
+1. Open the address on your iPhone. SmartBell shows **Set up SmartBell**.
+2. Enter the setup token, a family name and your nickname.
+3. Tap **Set up access** and confirm with Face ID.
+4. In Safari: **Share → Add to Home Screen**. From now on SmartBell opens like an app.
+5. **Manage family → Invite someone**: one invitation per kid. Open the link or scan the QR code on their iPhone or iPad.
+
+## Good to know
+
+- **Passkeys belong to the address.** If you later move SmartBell to your own domain, everyone needs a new invitation once. If you want your own domain, it is easiest to set it up before inviting the kids.
+- **A lost iPhone or iPad:** in **Manage family**, choose **Sign out everywhere**, then **New invitation**.
+- **Local development:** see `CLAUDE.md`.

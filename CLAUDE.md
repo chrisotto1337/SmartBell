@@ -30,4 +30,31 @@ In a kid session:
 
 ## Project status
 
-Milestone 1 (Foundation) is next. Build commands, stack details and test instructions are added here as each part is built.
+Milestone 1 (Foundation) is built. Milestone 2 (simulator and alarm core) is next.
+
+## Stack
+
+- `server/`: Cloudflare Worker with Hono, D1 (SQLite), passkeys via SimpleWebAuthn. Serves the API under `/api/*` and the app as static assets.
+- `app/`: PWA with Preact, Vite and `@preact/signals`. Hash routes (`#/`, `#/invite/<token>`, `#/family`, `#/platform`, `#/setup`). All texts in `app/src/i18n.ts`, German and English.
+- Database changes are new files in `server/migrations/`, never edits to old ones.
+
+## Commands
+
+Use npm 11 (`npm install -g npm@11`). npm 10 fails on this dependency tree.
+
+| What | Command |
+|---|---|
+| Install | `npm ci` |
+| Everything CI runs | `npm run check` |
+| Tests (server, real WebAuthn crypto with a software passkey) | `npm test` |
+| Local server + app on http://localhost:8787 | `npm run dev` (needs `server/.dev.vars` with `SETUP_TOKEN=...`) |
+| App with hot reload (proxies `/api` to 8787) | `npm run dev -w app` |
+
+Passkeys work on `localhost` in Chrome and Safari. Deploys run only in GitHub Actions on `main` (`server/scripts/deploy.mjs`), see `docs/SETUP.md`.
+
+## Security rules for the server
+
+- Every family query is scoped to the caller's `family_id`.
+- Admins manage kids. Only the maintainer manages other admins. Nobody else touches the maintainer account.
+- An invitation logs someone in, so creating one follows the same rules.
+- New endpoints get a test in `server/test/` that proves another family cannot reach them.
