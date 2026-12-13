@@ -86,11 +86,19 @@ void net_init(const char *device_id) {
     setenv("TZ", CONFIG_SMARTBELL_TZ, 1);
     tzset();
 
-    ESP_ERROR_CHECK(esp_netif_init());
-    ESP_ERROR_CHECK(esp_event_loop_create_default());
-    esp_netif_create_default_wifi_sta();
-    wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
-    ESP_ERROR_CHECK(esp_wifi_init(&init));
+    /* Golden rule 1: without Wi-Fi the clock still runs and rings. A failure here
+     * (for example no memory) leaves the clock offline instead of restarting it. */
+    esp_err_t err = esp_netif_init();
+    if (err == ESP_OK) err = esp_event_loop_create_default();
+    if (err == ESP_OK) {
+        esp_netif_create_default_wifi_sta();
+        wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
+        err = esp_wifi_init(&init);
+    }
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "Wi-Fi could not start (%s), the clock runs offline", esp_err_to_name(err));
+        return;
+    }
     ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_ip, NULL));
 
     esp_sntp_config_t sntp = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");

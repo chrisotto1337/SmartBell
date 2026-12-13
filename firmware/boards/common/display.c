@@ -1,4 +1,5 @@
 /* CO5300 AMOLED over QSPI, driven with the SH8601 driver (same command set). */
+#include <stdlib.h>
 #include "board.h"
 #include "board_io.h"
 #include "driver/spi_master.h"
@@ -125,3 +126,27 @@ void display_brightness(int percent) {
     const uint8_t value = (uint8_t)(percent * 255 / 100);
     esp_lcd_panel_io_tx_param(panel_io, (0x02 << 24) | (0x51 << 8), &value, 1);
 }
+
+/* LVGL objects live in PSRAM. Through plain malloc they took the internal RAM that the
+ * Wi-Fi driver needs for its DMA buffers, and with the battery screen it ran out
+ * (esp_wifi_init: ESP_ERR_NO_MEM). Display buffers stay internal (display_init).
+ * Selected with CONFIG_LV_USE_CUSTOM_MALLOC; LVGL calls these functions. */
+void lv_mem_init(void) {}
+void lv_mem_deinit(void) {}
+lv_mem_pool_t lv_mem_add_pool(void *mem, size_t bytes) {
+    (void)mem;
+    (void)bytes;
+    return NULL;
+}
+void lv_mem_remove_pool(lv_mem_pool_t pool) { (void)pool; }
+void *lv_malloc_core(size_t size) {
+    void *p = heap_caps_malloc(size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    return p ? p : malloc(size);
+}
+void *lv_realloc_core(void *p, size_t new_size) {
+    void *q = heap_caps_realloc(p, new_size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    return q ? q : realloc(p, new_size);
+}
+void lv_free_core(void *p) { free(p); }
+void lv_mem_monitor_core(lv_mem_monitor_t *mon) { (void)mon; }
+lv_result_t lv_mem_test_core(void) { return LV_RESULT_OK; }
