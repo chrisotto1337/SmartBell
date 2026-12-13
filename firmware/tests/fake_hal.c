@@ -6,7 +6,7 @@
 
 fake_hal_t FAKE;
 
-void fake_reset(void) { memset(&FAKE, 0, sizeof(FAKE)); FAKE.time_known = true; FAKE_DRAWN[0] = 0; }
+void fake_reset(void) { memset(&FAKE, 0, sizeof(FAKE)); FAKE.time_known = true; FAKE.wifi.active = -1; FAKE_DRAWN[0] = 0; }
 
 void fake_set_time(int y, int mo, int d, int wday, int h, int mi, int s) {
     FAKE.now = (sb_time_t){y, mo, d, wday, h, mi, s};
@@ -91,6 +91,47 @@ bool sb_hal_plugin_load(const sb_plugin_ref_t *ref, const sb_plugin_api_t *api, 
     return false;
 }
 void sb_hal_plugin_unload(const char *name) { (void)name; FAKE.plugin_unloads++; }
+static int wifi_find(const char *name) {
+    for (int i = 0; i < FAKE.wifi.count; i++) if (strcmp(FAKE.wifi.names[i], name) == 0) return i;
+    return -1;
+}
+void sb_hal_wifi_list(sb_wifi_list_t *out) { *out = FAKE.wifi; }
+bool sb_hal_wifi_save(const char *name, const char *password) {
+    int i = wifi_find(name);
+    if (i < 0) {
+        if (FAKE.wifi.count >= SB_MAX_WIFI) return false;
+        i = FAKE.wifi.count++;
+        snprintf(FAKE.wifi.names[i], SB_WIFI_NAME_LEN, "%s", name);
+    }
+    snprintf(FAKE.wifi_pass[i], SB_WIFI_PASS_LEN, "%s", password);
+    return true;
+}
+bool sb_hal_wifi_remove(const char *name) {
+    const int i = wifi_find(name);
+    if (i < 0) return false;
+    if (FAKE.wifi.active == i) { FAKE.wifi.active = -1; FAKE.wifi.link = SB_WIFI_OFF; }
+    else if (FAKE.wifi.active > i) FAKE.wifi.active--;
+    for (int j = i; j < FAKE.wifi.count - 1; j++) {
+        memcpy(FAKE.wifi.names[j], FAKE.wifi.names[j + 1], SB_WIFI_NAME_LEN);
+        memcpy(FAKE.wifi_pass[j], FAKE.wifi_pass[j + 1], SB_WIFI_PASS_LEN);
+    }
+    FAKE.wifi.count--;
+    return true;
+}
+bool sb_hal_wifi_use(const char *name) {
+    const int i = wifi_find(name);
+    if (i < 0) return false;
+    FAKE.wifi.active = i;
+    FAKE.wifi.link = SB_WIFI_CONNECTING;
+    return true;
+}
+void sb_hal_wifi_scan(void) { FAKE.scanning = true; FAKE.wifi_scans++; }
+int sb_hal_wifi_scan_results(sb_wifi_net_t *out, int max) {
+    if (FAKE.scanning) return -1;
+    const int n = FAKE.net_count < max ? FAKE.net_count : max;
+    memcpy(out, FAKE.nets, sizeof(sb_wifi_net_t) * (size_t)n);
+    return n;
+}
 void sb_hal_ota_start(const char *url) { snprintf(FAKE.ota_url, sizeof(FAKE.ota_url), "%s", url); }
 
 char FAKE_DRAWN[8192];

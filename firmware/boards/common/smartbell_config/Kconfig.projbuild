@@ -11,6 +11,15 @@ config SMARTBELL_WIFI_PASSWORD
     string "Wi-Fi password"
     default ""
 
+config SMARTBELL_WIFI_EFUSE
+    bool "Protect Wi-Fi passwords with a key in eFuse"
+    default y
+    help
+        On the first start the clock writes a random secret into a free eFuse key
+        block (permanently, it cannot be undone). Wi-Fi passwords are then
+        encrypted with a key that only the chip's HMAC unit can compute.
+        Without it they are only obscured.
+
 config SMARTBELL_SERVER
     string "Server host, for example smartbell.example.workers.dev"
     default ""

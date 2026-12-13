@@ -34,6 +34,13 @@ typedef struct {
     int voice_starts, voice_stops, voice_cancels;
     sb_voice_request_t last_voice;
     char last_voice_device[40];
+    /* Wi-Fi */
+    sb_wifi_list_t wifi;
+    char wifi_pass[SB_MAX_WIFI][SB_WIFI_PASS_LEN];
+    bool scanning;
+    int net_count;
+    sb_wifi_net_t nets[SB_MAX_NETS];
+    int wifi_scans;
 } fake_hal_t;
 
 extern fake_hal_t FAKE;

@@ -1006,6 +1006,174 @@ TEST(alarm_interrupts_talking) {
     CHECK(sb_core_view()->mode == SB_MODE_RINGING);
 }
 
+/* ---- Wi-Fi profiles */
+
+static bool sent_contains(const char *needle) {
+    for (int i = 0; i < FAKE.sent_count && i < FAKE_MAX_SENT; i++) if (strstr(FAKE.sent[i], needle)) return true;
+    return false;
+}
+
+TEST(wifi_from_the_app_is_saved_and_reported_without_passwords) {
+    fake_set_time(2026, 12, 7, MON, 20, 0, 0);
+    sb_core_init();
+    sb_core_net_state(true);
+    config_message("");
+    sb_core_tick();
+    CHECK(strstr(fake_last_sent(), "\"type\":\"wifi\"") && strstr(fake_last_sent(), "\"profiles\":[]"));
+
+    sb_core_net_message("{\"type\":\"wifi_add\",\"ssid\":\"Zuhause\",\"password\":\"geheim123\"}");
+    sb_core_tick();
+    CHECK(FAKE.wifi.count == 1);
+    CHECK_STR(FAKE.wifi_pass[0], "geheim123");
+    CHECK(FAKE.wifi.active == 0); /* nothing was chosen, so the first one is used */
+    CHECK(strstr(fake_last_sent(), "\"profiles\":[\"Zuhause\"]") && strstr(fake_last_sent(), "\"active\":\"Zuhause\""));
+
+    sb_core_net_message("{\"type\":\"wifi_add\",\"ssid\":\"Oma\",\"password\":\"kuchen2026\"}");
+    sb_core_tick();
+    CHECK(FAKE.wifi.count == 2);
+    CHECK(FAKE.wifi.active == 0); /* never switches by itself */
+    CHECK(strstr(fake_last_sent(), "\"profiles\":[\"Zuhause\",\"Oma\"]"));
+    CHECK(!sent_contains("geheim123") && !sent_contains("kuchen2026"));
+
+    sb_core_net_message("{\"type\":\"wifi_remove\",\"ssid\":\"Oma\"}");
+    sb_core_tick();
+    CHECK(FAKE.wifi.count == 1);
+    CHECK(strstr(fake_last_sent(), "\"profiles\":[\"Zuhause\"]"));
+}
+
+TEST(wifi_rejects_short_passwords_and_an_eleventh_profile) {
+    sb_core_init();
+    sb_core_net_state(true);
+    config_message("");
+    sb_core_net_message("{\"type\":\"wifi_add\",\"ssid\":\"Kurz\",\"password\":\"1234567\"}");
+    CHECK(FAKE.wifi.count == 0);
+    sb_core_net_message("{\"type\":\"wifi_add\",\"ssid\":\"\",\"password\":\"12345678\"}");
+    CHECK(FAKE.wifi.count == 0);
+    sb_core_net_message("{\"type\":\"wifi_add\",\"ssid\":\"Offen\",\"password\":\"\"}");
+    CHECK(FAKE.wifi.count == 1); /* open network */
+    for (int i = 0; i < 12; i++) {
+        char msg[128];
+        snprintf(msg, sizeof(msg), "{\"type\":\"wifi_add\",\"ssid\":\"Netz %d\",\"password\":\"12345678\"}", i);
+        sb_core_net_message(msg);
+    }
+    CHECK(FAKE.wifi.count == SB_MAX_WIFI);
+
+    sb_core_open_wifi();
+    sb_core_wifi_scan(); /* full: stays on the list with a hint */
+    sb_core_tick();
+    CHECK(sb_core_view()->wifi_screen == SB_WIFI_LIST);
+    CHECK(strstr(sb_core_view()->wifi_note, "10 Netze") != NULL);
+    CHECK(FAKE.wifi_scans == 0);
+}
+
+TEST(wifi_is_set_up_on_the_clock) {
+    fake_set_time(2026, 12, 7, MON, 20, 0, 0);
+    sb_core_init();
+    sb_core_net_state(true);
+    config_message("");
+    sb_core_tick();
+    sb_core_open_wifi();
+    sb_core_tick();
+    CHECK(sb_core_view()->mode == SB_MODE_WIFI);
+    CHECK(sb_core_view()->wifi_screen == SB_WIFI_LIST);
+
+    sb_core_wifi_scan();
+    sb_core_tick();
+    CHECK(sb_core_view()->wifi_screen == SB_WIFI_SCAN);
+    CHECK(sb_core_view()->net_count == -1);
+    FAKE.scanning = false;
+    FAKE.net_count = 2;
+    snprintf(FAKE.nets[0].name, SB_WIFI_NAME_LEN, "Zuhause");
+    FAKE.nets[0].locked = true;
+    snprintf(FAKE.nets[1].name, SB_WIFI_NAME_LEN, "Bibliothek");
+    sb_core_tick();
+    CHECK(sb_core_view()->net_count == 2);
+
+    sb_core_wifi_pick(0);
+    sb_core_tick();
+    CHECK(sb_core_view()->wifi_screen == SB_WIFI_PASSWORD);
+    CHECK_STR(sb_core_view()->wifi_name, "Zuhause");
+    sb_core_wifi_join("kurz");
+    sb_core_tick();
+    CHECK(sb_core_view()->wifi_screen == SB_WIFI_PASSWORD);
+    CHECK(strstr(sb_core_view()->wifi_note, "8 Zeichen") != NULL);
+    sb_core_wifi_join("sonnenblume");
+    sb_core_tick();
+    CHECK(sb_core_view()->wifi_screen == SB_WIFI_LIST);
+    CHECK(FAKE.wifi.count == 1 && FAKE.wifi.active == 0);
+    CHECK_STR(FAKE.wifi_pass[0], "sonnenblume");
+    CHECK(strstr(fake_last_sent(), "\"active\":\"Zuhause\""));
+
+    /* An open network is joined straight away. */
+    sb_core_wifi_scan();
+    FAKE.scanning = false;
+    sb_core_wifi_pick(1);
+    sb_core_tick();
+    CHECK(FAKE.wifi.count == 2 && FAKE.wifi.active == 1);
+    CHECK_STR(FAKE.wifi_pass[1], "");
+
+    /* Switch back by hand, then delete the other one. */
+    sb_core_wifi_open_profile(0);
+    sb_core_tick();
+    CHECK(sb_core_view()->wifi_screen == SB_WIFI_PROFILE);
+    sb_core_wifi_use();
+    CHECK(FAKE.wifi.active == 0);
+    sb_core_wifi_open_profile(1);
+    sb_core_wifi_forget();
+    sb_core_tick();
+    CHECK(FAKE.wifi.count == 1);
+    CHECK(strstr(fake_last_sent(), "\"profiles\":[\"Zuhause\"]"));
+
+    sb_core_wifi_back();
+    sb_core_tick();
+    CHECK(sb_core_view()->mode == SB_MODE_CLOCK);
+}
+
+TEST(wifi_works_before_pairing_and_reports_only_when_paired) {
+    sb_core_init();
+    sb_core_tick();
+    CHECK(sb_core_view()->mode == SB_MODE_CONNECTING);
+    sb_core_open_wifi();
+    sb_core_tick();
+    CHECK(sb_core_view()->mode == SB_MODE_WIFI);
+    sb_core_wifi_scan();
+    FAKE.scanning = false;
+    FAKE.net_count = 1;
+    snprintf(FAKE.nets[0].name, SB_WIFI_NAME_LEN, "Ferienhaus");
+    FAKE.nets[0].locked = true;
+    sb_core_wifi_pick(0);
+    sb_core_wifi_join("meerblick1");
+    sb_core_tick();
+    CHECK(FAKE.wifi.active == 0);
+    CHECK(!sent_contains("\"type\":\"wifi\""));
+}
+
+TEST(alarm_closes_the_wifi_screens) {
+    fake_set_time(2026, 12, 7, MON, 6, 44, 30);
+    sb_core_init();
+    sb_core_net_state(true);
+    config_message("{\"id\":\"a1\",\"time\":\"06:45\",\"days\":31}");
+    sb_core_open_wifi();
+    sb_core_wifi_scan();
+    FAKE.scanning = false;
+    FAKE.net_count = 1;
+    snprintf(FAKE.nets[0].name, SB_WIFI_NAME_LEN, "Zuhause");
+    FAKE.nets[0].locked = true;
+    sb_core_wifi_pick(0);
+    sb_core_tick();
+    CHECK(sb_core_view()->wifi_screen == SB_WIFI_PASSWORD);
+    fake_advance_ms(31000);
+    sb_core_tick();
+    CHECK(FAKE.audio_on);
+    CHECK(sb_core_view()->mode == SB_MODE_RINGING);
+    sb_core_open_wifi(); /* not while ringing */
+    sb_core_tick();
+    CHECK(sb_core_view()->mode == SB_MODE_RINGING);
+    sb_core_dismiss();
+    sb_core_tick();
+    CHECK(sb_core_view()->mode == SB_MODE_CLOCK);
+}
+
 int main(void) {
     RUN(minute_key_counts_minutes_across_days);
     RUN(matches_respects_weekdays_and_enabled);
@@ -1051,6 +1219,11 @@ int main(void) {
     RUN(talk_push_to_talk_round_trip);
     RUN(talk_needs_wifi_and_a_microphone);
     RUN(alarm_interrupts_talking);
+    RUN(wifi_from_the_app_is_saved_and_reported_without_passwords);
+    RUN(wifi_rejects_short_passwords_and_an_eleventh_profile);
+    RUN(wifi_is_set_up_on_the_clock);
+    RUN(wifi_works_before_pairing_and_reports_only_when_paired);
+    RUN(alarm_closes_the_wifi_screens);
     printf("\n%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }

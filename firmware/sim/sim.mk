@@ -9,7 +9,7 @@ LVGL_SRC := $(shell find third_party/lvgl/src -name '*.c')
 LUA_SRC := $(addprefix third_party/lua/,lapi.c lcode.c lctype.c ldebug.c ldo.c ldump.c lfunc.c lgc.c llex.c \
 	lmem.c lobject.c lopcodes.c lparser.c lstate.c lstring.c ltable.c ltm.c lundump.c lvm.c lzio.c \
 	lauxlib.c lbaselib.c lmathlib.c lstrlib.c ltablib.c lutf8lib.c)
-OUR_SRC := $(wildcard core/src/*.c core/ui/*.c core/ui/fonts/*.c) sim/sim_main.c sim/wasm_sjlj.c third_party/cjson/cJSON.c
+OUR_SRC := $(wildcard core/src/*.c core/ui/*.c core/ui/fonts/*.c) sim/sim_main.c sim/sim_wifi.c sim/wasm_sjlj.c third_party/cjson/cJSON.c
 SRC := $(LVGL_SRC) $(LUA_SRC) $(OUR_SRC)
 OBJ := $(patsubst %.c,$(OBJ_DIR)/%.o,$(SRC))
 

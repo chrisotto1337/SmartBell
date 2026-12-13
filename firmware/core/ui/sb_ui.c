@@ -38,6 +38,16 @@ static struct {
     lv_obj_t *app, *canvas, *app_close, *app_error;
     lv_obj_t *talk, *talk_title, *talk_note, *talk_mic, *talk_mic_label, *talk_dot, *talk_status, *talk_heard, *talk_text,
         *talk_back, *talk_back_label;
+    lv_obj_t *launcher_wifi, *launcher_wifi_label, *connecting_wifi, *connecting_wifi_label;
+    /* Wi-Fi: one layer, one panel per step */
+    lv_obj_t *wifi, *wifi_title, *wifi_note, *wifi_back, *wifi_back_label;
+    lv_obj_t *wl_panel, *wl_list, *wl_rows[SB_MAX_WIFI], *wl_names[SB_MAX_WIFI], *wl_states[SB_MAX_WIFI], *wl_empty,
+        *wl_add, *wl_add_label;
+    lv_obj_t *wp_panel, *wp_state, *wp_use, *wp_use_label, *wp_forget, *wp_forget_label;
+    lv_obj_t *ws_panel, *ws_spinner, *ws_list, *ws_rows[SB_MAX_NETS], *ws_names[SB_MAX_NETS], *ws_open[SB_MAX_NETS],
+        *ws_none, *ws_again, *ws_again_label;
+    lv_obj_t *wk_panel, *wk_field, *wk_keys, *wk_join, *wk_join_label;
+    char password[SB_WIFI_PASS_LEN];
     lv_layer_t layer;
     lv_color_t breathe_from, breathe_to;
     sb_view_t last;
@@ -180,7 +190,242 @@ static const sb_draw_t DRAWER = {d_begin, d_end, d_clear, d_text, d_circle, d_re
 
 static void on_clock_tap(lv_event_t *e) {
     (void)e;
-    if (sb_core_view()->app_count > 0 || sb_core_view()->ai) sb_core_open_launcher();
+    sb_core_open_launcher(); /* apps, Claude and Wi-Fi */
+}
+
+/* ---- Wi-Fi screens */
+
+static void on_wifi_open(lv_event_t *e) {
+    (void)e;
+    sb_core_open_wifi();
+}
+static void on_wifi_back(lv_event_t *e) {
+    (void)e;
+    sb_core_wifi_back();
+}
+static void on_wifi_row(lv_event_t *e) {
+    sb_core_wifi_open_profile((int)(intptr_t)lv_event_get_user_data(e));
+}
+static void on_wifi_use(lv_event_t *e) {
+    (void)e;
+    sb_core_wifi_use();
+}
+static void on_wifi_forget(lv_event_t *e) {
+    (void)e;
+    sb_core_wifi_forget();
+}
+static void on_wifi_scan(lv_event_t *e) {
+    (void)e;
+    sb_core_wifi_scan();
+}
+static void on_wifi_net(lv_event_t *e) {
+    sb_core_wifi_pick((int)(intptr_t)lv_event_get_user_data(e));
+}
+static void on_wifi_join(lv_event_t *e) {
+    (void)e;
+    sb_core_wifi_join(U.password);
+}
+
+/* Keyboard: German layout, letters, capitals, digits and signs. Labels use only
+ * characters the device fonts have, so the special keys are words. */
+#define K_SHIFT_UP "ABC"
+#define K_SHIFT_DOWN "abc"
+#define K_DIGITS "123"
+#define K_DELETE "<-"
+#define K_SPACE " "
+static const char *const KEYS_LOWER[] = {"q", "w", "e", "r", "t", "z", "u", "i", "o", "p", "\n",
+                                         "a", "s", "d", "f", "g", "h", "j", "k", "l", "\n",
+                                         K_SHIFT_UP, "y", "x", "c", "v", "b", "n", "m", K_DELETE, "\n",
+                                         K_DIGITS, "-", K_SPACE, ".", "_", ""};
+static const char *const KEYS_UPPER[] = {"Q", "W", "E", "R", "T", "Z", "U", "I", "O", "P", "\n",
+                                         "A", "S", "D", "F", "G", "H", "J", "K", "L", "\n",
+                                         K_SHIFT_DOWN, "Y", "X", "C", "V", "B", "N", "M", K_DELETE, "\n",
+                                         K_DIGITS, "-", K_SPACE, ".", "_", ""};
+static const char *const KEYS_DIGITS[] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "\n",
+                                          "!", "\"", "#", "$", "%", "&", "/", "(", ")", "=", "\n",
+                                          K_SHIFT_DOWN, "?", "+", "*", ",", ";", ":", "'", K_DELETE, "\n",
+                                          "@", "<", ">", "[", "]", "{", "}", "\\", "|", "~", "^", ""};
+
+static void keys_widths(void) {
+    const char *const *map = lv_buttonmatrix_get_map(U.wk_keys);
+    if (map == KEYS_DIGITS) {
+        lv_buttonmatrix_set_button_width(U.wk_keys, 20, 2); /* abc */
+        lv_buttonmatrix_set_button_width(U.wk_keys, 28, 2); /* delete */
+    } else {
+        lv_buttonmatrix_set_button_width(U.wk_keys, 19, 2); /* shift */
+        lv_buttonmatrix_set_button_width(U.wk_keys, 27, 2); /* delete */
+        lv_buttonmatrix_set_button_width(U.wk_keys, 28, 2); /* digits */
+        lv_buttonmatrix_set_button_width(U.wk_keys, 30, 5); /* space */
+    }
+}
+
+static void show_password(void) {
+    char shown[SB_WIFI_PASS_LEN + 4];
+    lv_snprintf(shown, sizeof(shown), "%s|", U.password);
+    lv_label_set_text(U.wk_field, shown);
+}
+
+static void on_key(lv_event_t *e) {
+    (void)e;
+    const uint32_t id = lv_buttonmatrix_get_selected_button(U.wk_keys);
+    if (id == LV_BUTTONMATRIX_BUTTON_NONE) return;
+    const char *key = lv_buttonmatrix_get_button_text(U.wk_keys, id);
+    if (!key) return;
+    const size_t len = strlen(U.password);
+    if (strcmp(key, K_SHIFT_UP) == 0) {
+        lv_buttonmatrix_set_map(U.wk_keys, KEYS_UPPER);
+        keys_widths();
+    } else if (strcmp(key, K_SHIFT_DOWN) == 0) {
+        lv_buttonmatrix_set_map(U.wk_keys, KEYS_LOWER);
+        keys_widths();
+    } else if (strcmp(key, K_DIGITS) == 0) {
+        lv_buttonmatrix_set_map(U.wk_keys, KEYS_DIGITS);
+        keys_widths();
+    } else if (strcmp(key, K_DELETE) == 0) {
+        if (len > 0) U.password[len - 1] = '\0';
+    } else if (len + strlen(key) < sizeof(U.password)) {
+        strcat(U.password, key);
+    }
+    show_password();
+}
+
+static lv_obj_t *wifi_list(lv_obj_t *parent, int32_t y, int32_t h) {
+    lv_obj_t *l = lv_obj_create(parent);
+    lv_obj_remove_style_all(l);
+    lv_obj_set_size(l, 320, h);
+    lv_obj_align(l, LV_ALIGN_TOP_MID, 0, y);
+    lv_obj_set_flex_flow(l, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(l, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_row(l, 8, 0);
+    lv_obj_set_scroll_dir(l, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(l, LV_SCROLLBAR_MODE_OFF);
+    return l;
+}
+
+/* A row: name on top, a quieter line below. */
+static lv_obj_t *wifi_row(lv_obj_t *list, lv_event_cb_t cb, int index, lv_obj_t **name, lv_obj_t **sub) {
+    lv_obj_t *b = lv_button_create(list);
+    lv_obj_remove_style_all(b);
+    lv_obj_set_size(b, 300, 58);
+    lv_obj_set_style_radius(b, 18, 0);
+    lv_obj_set_style_bg_color(b, lv_color_hex(C_RAISED), 0);
+    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(b, lv_color_hex(C_DAWN), 0);
+    lv_obj_set_style_bg_color(b, lv_color_hex(C_LINE), LV_STATE_PRESSED);
+    lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, (void *)(intptr_t)index);
+    *name = lv_label_create(b);
+    lv_obj_set_style_text_font(*name, &sb_font_text, 0);
+    lv_obj_set_style_text_color(*name, lv_color_hex(C_PAPER), 0);
+    lv_label_set_long_mode(*name, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_width(*name, 260);
+    lv_obj_align(*name, LV_ALIGN_TOP_LEFT, 20, sub ? 5 : 14);
+    if (sub) {
+        *sub = lv_label_create(b);
+        lv_obj_set_style_text_font(*sub, &sb_font_small, 0);
+        lv_obj_set_style_text_color(*sub, lv_color_hex(C_MIST), 0);
+        lv_obj_align(*sub, LV_ALIGN_TOP_LEFT, 20, 32);
+    }
+    return b;
+}
+
+static lv_obj_t *panel(lv_obj_t *parent) {
+    lv_obj_t *p = lv_obj_create(parent);
+    lv_obj_remove_style_all(p);
+    lv_obj_set_size(p, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_scrollable(p, false);
+    return p;
+}
+
+static void build_wifi_screens(lv_obj_t *scr) {
+    U.wifi = layer(scr, C_NIGHT);
+    U.wifi_title = text(U.wifi, &sb_font_title, C_PAPER, LV_ALIGN_TOP_MID, 34);
+    lv_label_set_long_mode(U.wifi_title, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_width(U.wifi_title, 300);
+
+    /* Saved profiles */
+    U.wl_panel = panel(U.wifi);
+    U.wl_list = wifi_list(U.wl_panel, 84, 236);
+    for (int i = 0; i < SB_MAX_WIFI; i++) {
+        U.wl_rows[i] = wifi_row(U.wl_list, on_wifi_row, i, &U.wl_names[i], &U.wl_states[i]);
+    }
+    U.wl_empty = text(U.wl_panel, &sb_font_small, C_MIST, LV_ALIGN_TOP_MID, 150);
+    wrap(U.wl_empty, 300);
+    U.wl_add = pill(U.wl_panel, C_DAWN, C_NIGHT, on_wifi_scan, &U.wl_add_label);
+    lv_obj_set_size(U.wl_add, 260, 50);
+    lv_obj_set_style_text_font(U.wl_add_label, &sb_font_text, 0);
+    lv_obj_align(U.wl_add, LV_ALIGN_TOP_MID, 0, 330);
+
+    /* One profile */
+    U.wp_panel = panel(U.wifi);
+    U.wp_state = text(U.wp_panel, &sb_font_small, C_MIST, LV_ALIGN_TOP_MID, 84);
+    U.wp_use = pill(U.wp_panel, C_DAWN, C_NIGHT, on_wifi_use, &U.wp_use_label);
+    lv_obj_set_size(U.wp_use, 260, 58);
+    lv_obj_align(U.wp_use, LV_ALIGN_TOP_MID, 0, 150);
+    U.wp_forget = pill(U.wp_panel, C_NIGHT, C_ROSE, on_wifi_forget, &U.wp_forget_label);
+    lv_obj_set_size(U.wp_forget, 260, 58);
+    lv_obj_set_style_border_width(U.wp_forget, 2, 0);
+    lv_obj_set_style_border_color(U.wp_forget, lv_color_hex(C_ROSE), 0);
+    lv_obj_align(U.wp_forget, LV_ALIGN_TOP_MID, 0, 228);
+
+    /* Networks nearby */
+    U.ws_panel = panel(U.wifi);
+    U.ws_spinner = lv_spinner_create(U.ws_panel);
+    lv_obj_set_size(U.ws_spinner, 56, 56);
+    lv_obj_align(U.ws_spinner, LV_ALIGN_TOP_MID, 0, 150);
+    lv_obj_set_style_arc_color(U.ws_spinner, lv_color_hex(C_LINE), LV_PART_MAIN);
+    lv_obj_set_style_arc_color(U.ws_spinner, lv_color_hex(C_SKY), LV_PART_INDICATOR);
+    lv_obj_set_style_arc_width(U.ws_spinner, 5, LV_PART_MAIN);
+    lv_obj_set_style_arc_width(U.ws_spinner, 5, LV_PART_INDICATOR);
+    U.ws_list = wifi_list(U.ws_panel, 84, 236);
+    for (int i = 0; i < SB_MAX_NETS; i++) {
+        U.ws_rows[i] = wifi_row(U.ws_list, on_wifi_net, i, &U.ws_names[i], &U.ws_open[i]);
+    }
+    U.ws_none = text(U.ws_panel, &sb_font_small, C_MIST, LV_ALIGN_TOP_MID, 160);
+    U.ws_again = pill(U.ws_panel, C_RAISED, C_PAPER, on_wifi_scan, &U.ws_again_label);
+    lv_obj_set_size(U.ws_again, 220, 50);
+    lv_obj_set_style_text_font(U.ws_again_label, &sb_font_text, 0);
+    lv_obj_align(U.ws_again, LV_ALIGN_TOP_MID, 0, 330);
+
+    /* Password with an on-screen keyboard */
+    U.wk_panel = panel(U.wifi);
+    U.wk_field = lv_label_create(U.wk_panel);
+    lv_obj_set_style_text_font(U.wk_field, &sb_font_text, 0);
+    lv_obj_set_style_text_color(U.wk_field, lv_color_hex(C_PAPER), 0);
+    lv_obj_set_style_bg_color(U.wk_field, lv_color_hex(C_RAISED), 0);
+    lv_obj_set_style_bg_opa(U.wk_field, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(U.wk_field, 14, 0);
+    lv_obj_set_style_pad_hor(U.wk_field, 16, 0);
+    lv_obj_set_style_pad_ver(U.wk_field, 8, 0);
+    lv_obj_set_size(U.wk_field, 300, 46);
+    lv_label_set_long_mode(U.wk_field, LV_LABEL_LONG_MODE_CLIP);
+    lv_obj_align(U.wk_field, LV_ALIGN_TOP_MID, 0, 78);
+    U.wk_keys = lv_buttonmatrix_create(U.wk_panel);
+    lv_obj_set_size(U.wk_keys, 404, 188);
+    lv_obj_align(U.wk_keys, LV_ALIGN_TOP_MID, 0, 152);
+    lv_obj_set_style_bg_opa(U.wk_keys, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(U.wk_keys, 0, 0);
+    lv_obj_set_style_pad_all(U.wk_keys, 0, 0);
+    lv_obj_set_style_pad_gap(U.wk_keys, 4, 0);
+    lv_obj_set_style_bg_color(U.wk_keys, lv_color_hex(C_RAISED), LV_PART_ITEMS);
+    lv_obj_set_style_bg_color(U.wk_keys, lv_color_hex(C_LINE), LV_PART_ITEMS | LV_STATE_PRESSED);
+    lv_obj_set_style_text_color(U.wk_keys, lv_color_hex(C_PAPER), LV_PART_ITEMS);
+    lv_obj_set_style_text_font(U.wk_keys, &sb_font_small, LV_PART_ITEMS);
+    lv_obj_set_style_radius(U.wk_keys, 8, LV_PART_ITEMS);
+    lv_obj_set_style_border_width(U.wk_keys, 0, LV_PART_ITEMS);
+    lv_obj_set_style_shadow_width(U.wk_keys, 0, LV_PART_ITEMS);
+    lv_buttonmatrix_set_map(U.wk_keys, KEYS_LOWER);
+    keys_widths();
+    lv_obj_add_event_cb(U.wk_keys, on_key, LV_EVENT_VALUE_CHANGED, NULL);
+    U.wk_join = pill(U.wk_panel, C_DAWN, C_NIGHT, on_wifi_join, &U.wk_join_label);
+    lv_obj_set_size(U.wk_join, 150, 48);
+    lv_obj_set_style_text_font(U.wk_join_label, &sb_font_text, 0);
+    lv_obj_align(U.wk_join, LV_ALIGN_TOP_MID, 81, 350);
+
+    U.wifi_note = text(U.wifi, &sb_font_small, C_ROSE, LV_ALIGN_TOP_MID, 126);
+    wrap(U.wifi_note, 320);
+    U.wifi_back = pill(U.wifi, C_NIGHT, C_MIST, on_wifi_back, &U.wifi_back_label);
+    lv_obj_set_size(U.wifi_back, 150, 48);
+    lv_obj_set_style_text_font(U.wifi_back_label, &sb_font_small, 0);
 }
 
 static void on_talk_open(lv_event_t *e) {
@@ -228,9 +473,13 @@ static void build_app_screens(lv_obj_t *scr) {
         lv_obj_align(U.launcher_btns[i], LV_ALIGN_TOP_MID, 0, 144 + i * 56);
     }
     U.launcher_back = pill(U.launcher, C_NIGHT, C_MIST, on_back, &U.launcher_back_label);
-    lv_obj_set_size(U.launcher_back, 160, 52);
+    lv_obj_set_size(U.launcher_back, 140, 52);
     lv_obj_set_style_text_font(U.launcher_back_label, &sb_font_small, 0);
-    lv_obj_align(U.launcher_back, LV_ALIGN_BOTTOM_MID, 0, -36);
+    lv_obj_align(U.launcher_back, LV_ALIGN_BOTTOM_MID, -76, -40);
+    U.launcher_wifi = pill(U.launcher, C_RAISED, C_PAPER, on_wifi_open, &U.launcher_wifi_label);
+    lv_obj_set_size(U.launcher_wifi, 140, 52);
+    lv_obj_set_style_text_font(U.launcher_wifi_label, &sb_font_small, 0);
+    lv_obj_align(U.launcher_wifi, LV_ALIGN_BOTTOM_MID, 76, -40);
 
     U.app = layer(scr, C_NIGHT);
     U.canvas = lv_canvas_create(U.app);
@@ -288,6 +537,7 @@ static void build_app_screens(lv_obj_t *scr) {
     lv_obj_set_style_text_font(U.talk_back_label, &sb_font_small, 0);
     lv_obj_align(U.talk_back, LV_ALIGN_BOTTOM_MID, 0, -30);
 
+    build_wifi_screens(scr);
     sb_core_set_drawer(&DRAWER);
 }
 
@@ -308,6 +558,10 @@ void sb_ui_init(void) {
     lv_obj_set_style_arc_width(spinner, 6, LV_PART_MAIN);
     lv_obj_set_style_arc_width(spinner, 6, LV_PART_INDICATOR);
     U.connecting_label = text(U.connecting, &sb_font_text, C_MIST, LV_ALIGN_CENTER, 50);
+    U.connecting_wifi = pill(U.connecting, C_RAISED, C_PAPER, on_wifi_open, &U.connecting_wifi_label);
+    lv_obj_set_size(U.connecting_wifi, 160, 52);
+    lv_obj_set_style_text_font(U.connecting_wifi_label, &sb_font_small, 0);
+    lv_obj_align(U.connecting_wifi, LV_ALIGN_BOTTOM_MID, 0, -48);
 
     /* Pairing */
     U.pairing = layer(scr, C_NIGHT);
@@ -568,6 +822,77 @@ static void update_battery(const sb_view_t *v) {
     lv_label_set_text(U.batt_label, percent);
 }
 
+static const char *wifi_state(const sb_view_t *v, int i) {
+    if (i != v->wifi.active) return sb_text(v->locale, SB_TXT_WIFI_NOT_CONNECTED);
+    return sb_text(v->locale, v->wifi.link == SB_WIFI_CONNECTED ? SB_TXT_WIFI_CONNECTED : SB_TXT_WIFI_CONNECTING);
+}
+
+static void render_wifi(const sb_view_t *v, const sb_view_t *o, bool f) {
+    const sb_wifi_screen_t w = v->wifi_screen;
+    const bool entered = f || o->mode != SB_MODE_WIFI || o->wifi_screen != w;
+    show(U.wl_panel, w == SB_WIFI_LIST);
+    show(U.wp_panel, w == SB_WIFI_PROFILE);
+    show(U.ws_panel, w == SB_WIFI_SCAN);
+    show(U.wk_panel, w == SB_WIFI_PASSWORD);
+    if (f || o->mode != SB_MODE_WIFI) {
+        lv_label_set_text(U.wl_empty, sb_text(v->locale, SB_TXT_WIFI_EMPTY));
+        lv_label_set_text(U.wl_add_label, sb_text(v->locale, SB_TXT_WIFI_ADD));
+        lv_label_set_text(U.wp_use_label, sb_text(v->locale, SB_TXT_WIFI_USE));
+        lv_label_set_text(U.wp_forget_label, sb_text(v->locale, SB_TXT_WIFI_FORGET));
+        lv_label_set_text(U.ws_none, sb_text(v->locale, SB_TXT_WIFI_NONE_FOUND));
+        lv_label_set_text(U.ws_again_label, sb_text(v->locale, SB_TXT_WIFI_SEARCH_AGAIN));
+        lv_label_set_text(U.wk_join_label, sb_text(v->locale, SB_TXT_WIFI_USE));
+        lv_label_set_text(U.wifi_back_label, sb_text(v->locale, SB_TXT_WIFI_BACK));
+    }
+    if (entered) {
+        const char *title = w == SB_WIFI_LIST   ? sb_text(v->locale, SB_TXT_WIFI)
+                            : w == SB_WIFI_SCAN ? sb_text(v->locale, SB_TXT_WIFI_NEARBY)
+                                                : v->wifi_name;
+        lv_label_set_text(U.wifi_title, title);
+        /* Back sits at the bottom, or left of "Connect" under the keyboard. */
+        lv_obj_align(U.wifi_back, LV_ALIGN_TOP_MID, w == SB_WIFI_PASSWORD ? -81 : 0, w == SB_WIFI_PASSWORD ? 350 : 392);
+        lv_obj_set_style_text_color(U.wifi_note, lv_color_hex(w == SB_WIFI_PASSWORD ? C_ROSE : C_DAWN), 0);
+        lv_obj_align(U.wifi_note, LV_ALIGN_TOP_MID, 0, w == SB_WIFI_PASSWORD ? 128 : 300);
+        if (w == SB_WIFI_PASSWORD) {
+            U.password[0] = '\0';
+            lv_buttonmatrix_set_map(U.wk_keys, KEYS_LOWER);
+            keys_widths();
+            show_password();
+        }
+        if (w == SB_WIFI_LIST) lv_obj_scroll_to_y(U.wl_list, 0, LV_ANIM_OFF);
+        if (w == SB_WIFI_SCAN) lv_obj_scroll_to_y(U.ws_list, 0, LV_ANIM_OFF);
+    }
+    set_text(U.wifi_note, v->wifi_note, o->wifi_note, f || entered);
+    if (w == SB_WIFI_LIST && (entered || memcmp(&v->wifi, &o->wifi, sizeof(v->wifi)) != 0)) {
+        for (int i = 0; i < SB_MAX_WIFI; i++) {
+            lv_obj_set_hidden(U.wl_rows[i], i >= v->wifi.count);
+            if (i >= v->wifi.count) continue;
+            lv_label_set_text(U.wl_names[i], v->wifi.names[i]);
+            lv_label_set_text(U.wl_states[i], wifi_state(v, i));
+            lv_obj_set_style_border_width(U.wl_rows[i], i == v->wifi.active ? 2 : 0, 0);
+        }
+        lv_obj_set_hidden(U.wl_empty, v->wifi.count > 0);
+    }
+    if (w == SB_WIFI_PROFILE) {
+        int i = -1;
+        for (int j = 0; j < v->wifi.count; j++) if (strcmp(v->wifi.names[j], v->wifi_name) == 0) i = j;
+        lv_label_set_text(U.wp_state, i >= 0 ? wifi_state(v, i) : "");
+    }
+    if (w == SB_WIFI_SCAN &&
+        (entered || v->net_count != o->net_count || memcmp(v->nets, o->nets, sizeof(v->nets)) != 0)) {
+        lv_obj_set_hidden(U.ws_spinner, v->net_count >= 0);
+        lv_obj_set_hidden(U.ws_none, v->net_count != 0);
+        lv_obj_set_hidden(U.ws_again, v->net_count < 0);
+        for (int i = 0; i < SB_MAX_NETS; i++) {
+            const bool on = i < v->net_count;
+            lv_obj_set_hidden(U.ws_rows[i], !on);
+            if (!on) continue;
+            lv_label_set_text(U.ws_names[i], v->nets[i].name);
+            lv_label_set_text(U.ws_open[i], v->nets[i].locked ? sb_text(v->locale, SB_TXT_WIFI_PASSWORD) : "");
+        }
+    }
+}
+
 void sb_ui_render(const sb_view_t *v) {
     const sb_view_t *o = &U.last;
     const bool f = U.first || v->locale != o->locale;
@@ -579,6 +904,8 @@ void sb_ui_render(const sb_view_t *v) {
     show(U.launcher, v->mode == SB_MODE_LAUNCHER);
     show(U.app, v->mode == SB_MODE_APP);
     show(U.talk, v->mode == SB_MODE_TALK);
+    show(U.wifi, v->mode == SB_MODE_WIFI);
+    if (v->mode == SB_MODE_WIFI) render_wifi(v, o, f);
     if (f || v->ai != o->ai) lv_obj_set_hidden(U.launcher_ai, !v->ai);
     if (f || v->talk != o->talk) {
         const bool thinking = v->talk == SB_TALK_THINKING;
@@ -602,6 +929,8 @@ void sb_ui_render(const sb_view_t *v) {
         lv_label_set_text(U.launcher_ai_label, sb_text(v->locale, SB_TXT_TALK));
         lv_label_set_text(U.talk_note, sb_text(v->locale, SB_TXT_TALK_AI_NOTE));
         lv_label_set_text(U.talk_back_label, sb_text(v->locale, SB_TXT_CLOCK));
+        lv_label_set_text(U.launcher_wifi_label, sb_text(v->locale, SB_TXT_WIFI));
+        lv_label_set_text(U.connecting_wifi_label, sb_text(v->locale, SB_TXT_WIFI));
     }
     if (f || strcmp(v->app_error, o->app_error) != 0) {
         lv_label_set_text(U.app_error, v->app_error);
