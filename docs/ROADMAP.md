@@ -40,10 +40,12 @@ Core firmware on the Waveshare 1.43C: board layer, pairing, alarm without Wi-Fi,
 
 **Built:** board layer in `firmware/boards/waveshare-1.43c/` (compiles in CI), night mode and battery in core, server and app, firmware releases from GitHub tags with update offers from the server. **Still open:** the first board. Pins and the battery divider need checking, see the board README.
 
-### M7 Plugins
+### M7 Plugins (built, not yet tested on hardware)
 Plugin host with `elf_loader`, signing in CI, admin approval, safe mode.
 
 **Done when:** a signed plugin is installed after approval, and a deliberately broken plugin does not stop the alarm.
+
+**Built:** plugin interface and safe mode in the core (host tests), ELF loader with signature check on the board (compiles in CI), signing in CI, catalog, approval per clock and status in server and app, two example plugins (night light, crash test). **Still open:** running it on the first board.
 
 ### M8 Spotify
 Linking Spotify accounts per member, wake up to a playlist. Evaluate playback on the device.

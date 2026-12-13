@@ -1,5 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import { api, type Invite, type PendingApp, type PendingSkin } from "../api";
+import { api, type Invite, type PendingApp, type PendingSkin, type Plugin } from "../api";
 import { SkinThumb } from "../skin-preview";
 import { formatDate, t } from "../i18n";
 import { Field, Notice, Screen, useAction } from "../ui";
@@ -17,7 +17,11 @@ export function PlatformScreen() {
   const [pending, setPending] = useState<PendingSkin[]>([]);
   const [pendingApps, setPendingApps] = useState<PendingApp[]>([]);
   const review = useAction();
+  const [plugins, setPlugins] = useState<Plugin[]>([]);
+  const [synced, setSynced] = useState("");
+  const pluginAction = useAction();
   const load = () => {
+    api.adminPlugins().then((r) => setPlugins(r.plugins)).catch(() => {});
     api.pendingSkins().then((r) => setPending(r.skins)).catch(() => {});
     api.pendingPublicApps().then((r) => setPendingApps(r.apps)).catch(() => {});
     return api.families().then((r) => setFamilies(r.families));
@@ -92,6 +96,56 @@ export function PlatformScreen() {
             </li>
           ))}
         </ul>
+      </section>
+
+      <section>
+        <h2>{t("plugins.catalog")}</h2>
+        {plugins.length === 0 && <p class="quiet">{t("plugins.catalogEmpty")}</p>}
+        <ul class="rows">
+          {plugins.map((p) => (
+            <li key={p.name} class="row">
+              <span>
+                <strong>{p.title}</strong>
+                <span class="block quiet">{t("plugins.clocks", { version: p.version, clocks: String(p.clocks ?? 0) })}</span>
+              </span>
+              <button
+                class="text danger"
+                onClick={() =>
+                  confirm(t("plugins.withdrawConfirm")) &&
+                  pluginAction.run(async () => {
+                    await api.withdrawPlugin(p.name);
+                    await load();
+                  })
+                }
+              >
+                {t("plugins.withdraw")}
+              </button>
+            </li>
+          ))}
+        </ul>
+        <button
+          class="secondary add"
+          disabled={pluginAction.busy}
+          onClick={() =>
+            pluginAction.run(async () => {
+              const { results } = await api.syncPlugins();
+              const n = (r: string) => String(results.filter((x) => x.result === r).length);
+              setSynced(
+                t("plugins.synced", {
+                  count: String(results.length),
+                  added: n("added"),
+                  updated: n("updated"),
+                  rejected: String(results.filter((x) => x.result === "invalid" || x.result === "bad_signature").length),
+                }),
+              );
+              await load();
+            })
+          }
+        >
+          {t("plugins.sync")}
+        </button>
+        {synced && <p class="quiet">{synced}</p>}
+        <Notice error={pluginAction.error} />
       </section>
 
       <section>

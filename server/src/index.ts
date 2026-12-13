@@ -9,6 +9,7 @@ import { me } from "./routes/me";
 import { publicApi } from "./routes/public";
 import { appReview, apps } from "./routes/apps";
 import { skinReview, skins } from "./routes/skins";
+import { pluginAdmin, plugins } from "./routes/plugins";
 import { sameOriginWrites } from "./session";
 
 export { DeviceConnection } from "./device-object";
@@ -47,6 +48,8 @@ api.route("/admin/skins", skinReview);
 api.route("/apps", apps);
 api.route("/public", publicApi);
 api.route("/admin/apps", appReview);
+api.route("/plugins", plugins);
+api.route("/admin/plugins", pluginAdmin);
 api.notFound((c) => c.json({ error: "not_found" }, 404));
 api.onError((error, c) => {
   console.error(error);

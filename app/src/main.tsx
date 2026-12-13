@@ -51,7 +51,7 @@ function App() {
   if (r.name === "family" && me.member.role === "admin") return <FamilyScreen me={me} />;
   if (r.name === "platform" && me.member.isMaintainer) return <PlatformScreen />;
   if (r.name === "pair") return <PairScreen memberId={r.memberId} />;
-  if (r.name === "device") return <DeviceScreen id={r.id} />;
+  if (r.name === "device") return <DeviceScreen id={r.id} isAdmin={me.member.role === "admin"} />;
   if (r.name === "apps") return <AppsScreen deviceId={r.deviceId} />;
   if (r.name === "app") return <AppEditor key={r.id ?? `new-${r.example}`} id={r.id} example={r.example} me={me} />;
   if (r.name === "skins") return <SkinsScreen deviceId={r.deviceId} />;

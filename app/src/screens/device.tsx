@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { api, type Alarm, type AlarmInput, type Device, type Night, type Sound } from "../api";
+import { api, type Alarm, type AlarmInput, type Device, type Night, type Plugin, type Sound } from "../api";
 import { daysText, t } from "../i18n";
 import { go } from "../router";
 import { previewSound } from "../sim/audio";
@@ -8,7 +8,7 @@ import { Field, Notice, Screen, useAction } from "../ui";
 const SOUNDS: Sound[] = ["chime", "birds", "beep"];
 const SNOOZE = [5, 9, 10, 15];
 
-export function DeviceScreen({ id }: { id: string }) {
+export function DeviceScreen({ id, isAdmin }: { id: string; isAdmin: boolean }) {
   const [device, setDevice] = useState<Device | null>(null);
   const [alarms, setAlarms] = useState<Alarm[]>([]);
   const [editing, setEditing] = useState<Alarm | "new" | null>(null);
@@ -141,6 +141,8 @@ export function DeviceScreen({ id }: { id: string }) {
           </a>
         )}
       </section>
+
+      <PluginSection device={device} isAdmin={isAdmin} reload={load} />
 
       <section>
         <h2>{t("device.settings")}</h2>
@@ -381,4 +383,99 @@ function NightSection({ night, onSave }: { night: Night; onSave: (night: Night) 
       </form>
     </section>
   );
+}
+
+/** Plugins are native code: only a grown-up switches them on, per clock. */
+function PluginSection({ device, isAdmin, reload }: { device: Device; isAdmin: boolean; reload: () => Promise<unknown> }) {
+  const [catalog, setCatalog] = useState<Plugin[]>([]);
+  const [chosen, setChosen] = useState<string[]>([]);
+  const action = useAction();
+  const installed = device.plugins.installed.map((p) => p.name);
+  useEffect(() => {
+    if (isAdmin && device.plugins.supported) api.plugins().then((r) => setCatalog(r.plugins)).catch(() => {});
+  }, [isAdmin, device.plugins.supported]);
+  useEffect(() => setChosen(installed), [installed.join(",")]);
+
+  const status = device.plugins.status;
+  if (!device.plugins.supported && installed.length === 0) {
+    return (
+      <section>
+        <h2>{t("plugins.title")}</h2>
+        <p class="quiet">{t("plugins.notSupported")}</p>
+      </section>
+    );
+  }
+  const stateOf = (name: string) => status?.plugins.find((p) => p.name === name);
+  const changed = [...chosen].sort().join(",") !== [...installed].sort().join(",");
+  return (
+    <section>
+      <h2>{t("plugins.title")}</h2>
+      {status?.safeMode && <p class="notice" role="alert">{t("plugins.safeMode")}</p>}
+      {!isAdmin && (
+        <>
+          {installed.length === 0 && <p class="quiet">{t("plugins.none")}</p>}
+          <ul class="rows">
+            {device.plugins.installed.map((p) => (
+              <li key={p.name} class="row">
+                <span>{p.title}</span>
+                <PluginState state={stateOf(p.name)?.state} />
+              </li>
+            ))}
+          </ul>
+          <p class="quiet">{t("plugins.askGrownUp")}</p>
+        </>
+      )}
+      {isAdmin && (
+        <>
+          <p class="quiet">{t("plugins.hint")}</p>
+          {catalog.length === 0 && <p class="quiet">{t("plugins.catalogEmpty")}</p>}
+          <ul class="rows">
+            {catalog.map((p) => (
+              <li key={p.name} class="plugin-row">
+                <label class="switch-row">
+                  <span>
+                    <strong>{p.title}</strong>
+                    <span class="block quiet">{p.description}</span>
+                    {installed.includes(p.name) && <PluginState state={stateOf(p.name)?.state} />}
+                  </span>
+                  <span class="switch">
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      aria-label={p.title}
+                      checked={chosen.includes(p.name)}
+                      onChange={(e) =>
+                        setChosen(e.currentTarget.checked ? [...chosen, p.name] : chosen.filter((n) => n !== p.name))
+                      }
+                    />
+                    <span aria-hidden="true" />
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+          {catalog.length > 0 && (
+            <button
+              class="secondary add"
+              disabled={!changed || action.busy}
+              onClick={() =>
+                action.run(async () => {
+                  await api.setDevicePlugins(device.id, chosen);
+                  await reload();
+                })
+              }
+            >
+              {t("device.save")}
+            </button>
+          )}
+          <Notice error={action.error} />
+        </>
+      )}
+    </section>
+  );
+}
+
+function PluginState({ state }: { state: string | undefined }) {
+  const key = state === "loaded" ? "plugins.loaded" : state === "failed" || state === "off" ? "plugins.failed" : "plugins.waiting";
+  return <span class={state === "failed" || state === "off" ? "block plugin-state danger-text" : "block plugin-state quiet"}>{t(key)}</span>;
 }

@@ -86,7 +86,7 @@ sb_locale_t sb_hal_default_locale(void) {
 const char *sb_hal_capabilities_json(void) {
     return "{\"board\":\"" BOARD_NAME "\",\"arch\":\"xtensa\",\"display\":{\"shape\":\"round\",\"width\":466,"
            "\"height\":466},\"touch\":true,\"audioOut\":true,\"mic\":true,\"imu\":false,\"rtc\":false,"
-           "\"battery\":true,\"psramMB\":8}";
+           "\"battery\":true,\"psramMB\":8,\"plugins\":true}";
 }
 
 void sb_hal_display_brightness(int percent) {

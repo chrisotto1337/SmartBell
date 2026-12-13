@@ -9,7 +9,7 @@
 #include "sb_types.h"
 
 #ifndef SB_FIRMWARE_VERSION
-#define SB_FIRMWARE_VERSION "0.6.0"
+#define SB_FIRMWARE_VERSION "0.7.0"
 #endif
 
 /** Updates only start when the next alarm is at least this far away. */

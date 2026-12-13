@@ -50,6 +50,7 @@ export class DeviceConnection extends DurableObject<Bindings> {
     if (msg.type === "hello") await this.hello(ws, att, msg);
     else if (msg.type === "ring" && att.state === "authed") await this.ring(att, msg);
     else if (msg.type === "status" && att.state === "authed") await this.status(att, msg);
+    else if (msg.type === "plugins" && att.state === "authed") await this.pluginStatus(att, msg);
   }
 
   async webSocketClose(ws: WebSocket, code: number): Promise<void> {
@@ -136,6 +137,23 @@ export class DeviceConnection extends DurableObject<Bindings> {
     if (typeof battery !== "number" || !Number.isInteger(battery) || battery < 0 || battery > 100) return;
     await this.env.DB.prepare("UPDATE devices SET battery = ?, charging = ?, battery_at = ?, last_seen_at = ? WHERE id = ?")
       .bind(battery, msg.charging === true ? 1 : 0, now(), now(), att.deviceId)
+      .run();
+  }
+
+  /** Safe mode and the state of each plugin, for the family admin. */
+  private async pluginStatus(att: Attachment, msg: Record<string, unknown>) {
+    const list = Array.isArray(msg.plugins) ? msg.plugins.slice(0, 4) : [];
+    const plugins = list
+      .filter((p): p is Record<string, unknown> => !!p && typeof p === "object")
+      .map((p) => ({
+        name: String(p.name ?? "").slice(0, 32),
+        version: String(p.version ?? "").slice(0, 16),
+        state: ["waiting", "loaded", "failed", "off"].includes(String(p.state)) ? String(p.state) : "waiting",
+        error: String(p.error ?? "").slice(0, 80),
+      }));
+    const status = JSON.stringify({ safeMode: msg.safeMode === true, plugins });
+    await this.env.DB.prepare("UPDATE devices SET plugin_status = ?, plugin_status_at = ? WHERE id = ?")
+      .bind(status, now(), att.deviceId)
       .run();
   }
 

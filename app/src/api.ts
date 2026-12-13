@@ -51,6 +51,22 @@ export interface Device {
   apps: { id: string; name: string }[];
   night: Night;
   battery: { percent: number; charging: boolean; at: number } | null;
+  plugins: {
+    supported: boolean;
+    installed: { name: string; version: string; title: string }[];
+    status: { safeMode: boolean; plugins: { name: string; version: string; state: string; error: string }[] } | null;
+    statusAt: number | null;
+  };
+}
+
+export interface Plugin {
+  name: string;
+  version: string;
+  title: string;
+  description: string;
+  size: number;
+  publishedAt: number;
+  clocks?: number;
 }
 
 export interface Night {
@@ -211,6 +227,12 @@ export const api = {
     call<{ device: Device }>("POST", "/devices/pair", { code, name, ...(memberId ? { memberId } : {}) }),
   device: (id: string) => call<{ device: Device; alarms: Alarm[] }>("GET", `/devices/${id}`),
   renameDevice: (id: string, name: string) => call("PATCH", `/devices/${id}`, { name }),
+  plugins: () => call<{ plugins: Plugin[] }>("GET", "/plugins"),
+  setDevicePlugins: (id: string, names: string[]) => call("PUT", `/devices/${id}/plugins`, { names }),
+  adminPlugins: () => call<{ plugins: Plugin[] }>("GET", "/admin/plugins"),
+  syncPlugins: () =>
+    call<{ results: { name: string; version?: string; result: string }[] }>("POST", "/admin/plugins/sync"),
+  withdrawPlugin: (name: string) => call("DELETE", `/admin/plugins/${encodeURIComponent(name)}`),
   setNight: (id: string, night: Night) => call("PATCH", `/devices/${id}`, { night }),
   setDeviceSkin: (id: string, skinId: string | null) => call("PATCH", `/devices/${id}`, { skinId }),
 

@@ -49,6 +49,17 @@ Im Log des Jobs steht die Adresse, meistens `https://smartbell.<deine-subdomain>
 4. In Safari: **Teilen → Zum Home-Bildschirm**. Ab dann öffnet sich SmartBell wie eine App.
 5. **Familie verwalten → Jemanden einladen**: eine Einladung pro Kind. Öffne den Link oder scanne den QR-Code auf seinem iPhone oder iPad.
 
+## 5. Plugins (optional)
+
+Plugins werden mit deinem eigenen Schlüssel unterschrieben, damit nur Plugins von dir auf den Weckern laufen.
+
+1. Auf deinem Rechner, in diesem Repository: `node plugins/tools/keygen.mjs`.
+2. `plugins/public-key.txt` committen (der öffentliche Teil, nicht geheim). Die Wecker brauchen eine Firmware, die nach diesem Commit gebaut wurde.
+3. Den ausgegebenen privaten Schlüssel als GitHub-Secret `SMARTBELL_PLUGIN_KEY` speichern. Nirgends sonst im Repository ablegen.
+4. Ein Plugin mit einem Tag veröffentlichen, zum Beispiel `plugin-nightlight-v1.0.0`. Dann in der App: **Plattform → Erweiterungen → Neue Versionen von GitHub holen**.
+
+Details: `plugins/README.de.md`.
+
 ## Gut zu wissen
 
 - **Passkeys gehören zur Adresse.** Ziehst du SmartBell später auf eine eigene Domain um, braucht jeder einmal eine neue Einladung. Wenn du eine eigene Domain willst, richtest du sie am besten ein, bevor du die Kinder einlädst.

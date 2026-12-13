@@ -1,5 +1,6 @@
 #pragma once
 #include "sb_hal.h"
+#include "sb_plugin.h"
 
 #define FAKE_MAX_KEYS 16
 #define FAKE_MAX_SENT 32
@@ -21,6 +22,12 @@ typedef struct {
     bool has_battery;
     int battery;
     bool charging;
+    /* plugins: entries the test provides, as if the board had downloaded them */
+    struct {
+        const char *name;
+        void (*entry)(const struct sb_plugin_api *api);
+    } plugin_files[4];
+    int plugin_loads, plugin_unloads, plugin_syncs, synced_count;
 } fake_hal_t;
 
 extern fake_hal_t FAKE;

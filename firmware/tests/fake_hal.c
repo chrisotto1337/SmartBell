@@ -62,6 +62,19 @@ bool sb_hal_battery(int *percent, bool *charging) {
     *charging = FAKE.charging;
     return true;
 }
+void sb_hal_plugins_sync(const sb_plugin_ref_t *refs, int count) { (void)refs; FAKE.plugin_syncs++; FAKE.synced_count = count; }
+bool sb_hal_plugin_load(const sb_plugin_ref_t *ref, const sb_plugin_api_t *api, char *err, size_t len) {
+    for (int i = 0; i < 4; i++) {
+        if (FAKE.plugin_files[i].name && strcmp(FAKE.plugin_files[i].name, ref->name) == 0) {
+            FAKE.plugin_loads++;
+            FAKE.plugin_files[i].entry(api);
+            return true;
+        }
+    }
+    snprintf(err, len, "not downloaded yet");
+    return false;
+}
+void sb_hal_plugin_unload(const char *name) { (void)name; FAKE.plugin_unloads++; }
 void sb_hal_ota_start(const char *url) { snprintf(FAKE.ota_url, sizeof(FAKE.ota_url), "%s", url); }
 
 char FAKE_DRAWN[8192];

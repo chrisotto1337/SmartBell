@@ -116,10 +116,13 @@ Lua 5.4 in a sandbox inside the core (`firmware/core/src/sb_app.c`): drawing, th
 Plugins add features that scripts cannot, for example audio streaming or voice. They are loaded at runtime with Espressif's `elf_loader` component, which supports running ELF code from PSRAM on the ESP32-S3. The core firmware stays unchanged.
 
 Plugins are not sandboxed, so they are guarded:
-- **Signed.** CI builds each plugin from `plugins/` for each chip architecture and signs it with the maintainer key. The device only loads plugins with a valid signature.
-- **Approved.** A family admin has to approve each plugin before it is installed on a device.
-- **Safe mode.** If the device crashes shortly after loading plugins, the next boot starts without plugins and reports the problem. The alarm keeps working.
-- **Versioned API.** The core offers a versioned C interface. A plugin declares which version it needs.
+- **Signed.** CI builds each plugin from `plugins/` and signs it with the maintainer key (ECDSA P-256 over name, version, chip and SHA-256). The device only loads plugins with a valid signature, checked before storing and before loading.
+- **Approved.** A family admin has to approve each plugin per clock. Kids cannot, not even on their own clock.
+- **Out of the way.** Plugins never load shortly before an alarm and pause while it rings or snoozes.
+- **Safe mode.** If the device restarts twice before its plugins ran stable for 10 minutes, the next boot starts without plugins and reports it. The alarm keeps working.
+- **Versioned API.** `firmware/core/include/sb_plugin.h`. A plugin declares the version it was built for.
+
+Details and how to release: `plugins/README.md`.
 
 ### Core firmware updates
 Rare and maintainer-only. Over the air with two partitions: if a new image fails its self-test, the device rolls back automatically.
@@ -156,6 +159,7 @@ A device keeps one WebSocket open to `/api/device/ws?id=<device id>`. The server
 | server → device | `{"type":"config","config":{…}}` | Paired: owner, language, alarms, skin, night mode, app list and, if there is one, a newer firmware. Sent after hello and after every change. The device stores it, so alarms work without Wi-Fi. |
 | server → device | `{"type":"app","id","version","code"}` | Code of one approved app, after each config. |
 | device → server | `{"type":"status","battery","charging"}` | Battery in percent, after hello and when it changes by 5 or more. |
+| device → server | `{"type":"plugins","safeMode","plugins":[{"name","version","state","error"}]}` | Safe mode and the state of each plugin, when it changes. |
 | device → server | `{"type":"ring","alarmId","event"}` | `started`, `resumed`, `snoozed`, `dismissed`, `timeout`. A one-time alarm is switched off after it rang. |
 | server → device | `{"type":"unpaired"}` | The device forgets its alarms and asks for a new code. |
 | server → device | `{"type":"error","code":"auth"}` | Wrong secret, the connection is closed. |
