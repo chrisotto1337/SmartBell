@@ -42,6 +42,8 @@ static struct {
     int day_brightness;
     bool dim;
     bool screen_off, power_ask;
+    sb_update_t update;
+    uint64_t update_asked;
     uint64_t power_ask_until;
     int battery, battery_sent;
     bool charging, charging_sent;
@@ -332,6 +334,18 @@ void sb_core_net_message(const char *json) {
         }
     } else if (strcmp(type->valuestring, "unpaired") == 0) {
         unpair();
+    } else if (strcmp(type->valuestring, "update") == 0) {
+        const cJSON *fw = cJSON_GetObjectItemCaseSensitive(msg, "firmware");
+        const cJSON *version = cJSON_GetObjectItemCaseSensitive(fw, "version");
+        const cJSON *url = cJSON_GetObjectItemCaseSensitive(fw, "url");
+        if (cJSON_IsString(version) && cJSON_IsString(url) && strlen(version->valuestring) < sizeof(S.config.firmware_version) &&
+            strlen(url->valuestring) < sizeof(S.config.firmware_url) && strncmp(url->valuestring, "https://", 8) == 0) {
+            snprintf(S.config.firmware_version, sizeof(S.config.firmware_version), "%s", version->valuestring);
+            snprintf(S.config.firmware_url, sizeof(S.config.firmware_url), "%s", url->valuestring);
+            if (S.update == SB_UPDATE_CHECKING) S.update = SB_UPDATE_FOUND;
+        } else if (S.update == SB_UPDATE_CHECKING) {
+            S.update = SB_UPDATE_CURRENT;
+        }
     } else if (strcmp(type->valuestring, "wifi_add") == 0) {
         const cJSON *ssid = cJSON_GetObjectItemCaseSensitive(msg, "ssid");
         const cJSON *pass = cJSON_GetObjectItemCaseSensitive(msg, "password");
@@ -453,6 +467,8 @@ static void build_view(const sb_time_t *now, bool time_known) {
     }
     v->night = S.dim;
     v->screen_off = S.screen_off;
+    v->update = S.update;
+    snprintf(v->update_version, sizeof(v->update_version), "%s", S.config.firmware_version);
     v->day_brightness = S.day_brightness;
     v->mem_internal_kb = v->mem_psram_kb = -1;
     if (S.ui == UI_INFO && !sb_hal_memory(&v->mem_internal_kb, &v->mem_psram_kb)) {
@@ -700,6 +716,7 @@ void sb_core_tick(void) {
     run_apps(now_ms);
     maybe_update();
     run_button(now_ms);
+    if (S.update == SB_UPDATE_CHECKING && now_ms - S.update_asked > SB_UPDATE_WAIT_MS) S.update = SB_UPDATE_NO_ANSWER;
     run_phone(now_ms);
     report_wifi();
     run_voice(now_ms);
@@ -873,8 +890,39 @@ static void open_ui(ui_mode_t ui) {
 }
 
 void sb_core_open_apps(void) { open_ui(UI_APPS); }
+
+void sb_core_check_update(void) {
+    if (S.update == SB_UPDATE_CHECKING || S.update == SB_UPDATE_RUNNING) return;
+    S.last_touch = sb_hal_millis();
+    if (!S.online || !S.config.paired) {
+        S.update = SB_UPDATE_OFFLINE;
+        return;
+    }
+    S.update = SB_UPDATE_CHECKING;
+    S.update_asked = sb_hal_millis();
+    sb_hal_net_send("{\"type\":\"update_check\"}");
+}
+
+/** Installs what the check found, unless an alarm rings or is due soon. */
+void sb_core_install_update(void) {
+    if (S.update != SB_UPDATE_FOUND || S.ota_started || !S.config.firmware_url[0]) return;
+    int minutes = 0;
+    if (S.ringer.state != SB_RINGER_IDLE ||
+        (S.time_known && sb_alarm_next(S.config.alarms, S.config.alarm_count, &S.now, &minutes) >= 0 &&
+         minutes < SB_OTA_ALARM_GAP_MIN)) {
+        S.update = SB_UPDATE_LATER;
+        return;
+    }
+    S.ota_started = true;
+    S.update = SB_UPDATE_RUNNING;
+    sb_hal_log("starting firmware update (asked on the clock)");
+    sb_hal_ota_start(S.config.firmware_url);
+}
 void sb_core_open_brightness(void) { open_ui(UI_BRIGHTNESS); }
-void sb_core_open_info(void) { open_ui(UI_INFO); }
+void sb_core_open_info(void) {
+    open_ui(UI_INFO);
+    if (S.update != SB_UPDATE_RUNNING) S.update = SB_UPDATE_IDLE;
+}
 
 /** Back to the circle, or to the clock where there is no menu (before pairing). */
 void sb_core_back_to_menu(void) {

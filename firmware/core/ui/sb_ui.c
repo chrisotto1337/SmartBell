@@ -46,7 +46,8 @@ static struct {
     lv_obj_t *bright, *bright_title, *bright_arc, *bright_icon, *bright_value, *bright_note, *bright_back,
         *bright_back_label, *bright_minus, *bright_plus;
     /* Info */
-    lv_obj_t *info, *info_title, *info_keys[5], *info_values[5], *info_back, *info_back_label;
+    lv_obj_t *info, *info_title, *info_keys[5], *info_values[5], *info_back, *info_back_label, *info_update,
+        *info_update_label;
     /* Asks before switching off */
     lv_obj_t *poweroff, *po_title, *po_next, *po_warn, *po_yes, *po_yes_label, *po_no, *po_no_label;
     lv_obj_t *app, *canvas, *app_close, *app_error;
@@ -525,6 +526,8 @@ static void on_app_press(lv_event_t *e) {
     sb_core_app_tap(p.x, p.y);
 }
 
+#define LCD_HALF 233 /* half of the 466 px screen */
+
 /* ---- The menu */
 
 enum { M_APPS, M_TALK, M_WIFI, M_BRIGHTNESS, M_INFO, M_COUNT };
@@ -608,6 +611,15 @@ static lv_obj_t *round_button(lv_obj_t *parent, const char *icon, int step) {
     lv_label_set_text(l, icon);
     lv_obj_center(l);
     return b;
+}
+
+static void on_update(lv_event_t *e) {
+    (void)e;
+    if (sb_core_view()->update == SB_UPDATE_FOUND) {
+        sb_core_install_update();
+    } else {
+        sb_core_check_update();
+    }
 }
 
 static void build_menu(lv_obj_t *scr) {
@@ -699,12 +711,23 @@ static void build_menu(lv_obj_t *scr) {
     /* Info: a few lines, label left, value right */
     U.info = layer(scr, C_NIGHT);
     U.info_title = text(U.info, &sb_font_title, C_PAPER, LV_ALIGN_TOP_MID, 40);
+    /* Two columns: the label right-aligned up to the middle, the value after it. */
     for (int i = 0; i < 5; i++) {
-        U.info_keys[i] = text(U.info, &sb_font_small, C_MIST, LV_ALIGN_TOP_MID, 104 + i * 52);
-        U.info_values[i] = text(U.info, &sb_font_text, C_PAPER, LV_ALIGN_TOP_MID, 126 + i * 52);
+        U.info_keys[i] = text(U.info, &sb_font_small, C_MIST, LV_ALIGN_TOP_RIGHT, 0);
+        lv_obj_set_width(U.info_keys[i], 150);
+        lv_obj_set_style_text_align(U.info_keys[i], LV_TEXT_ALIGN_RIGHT, 0);
+        lv_obj_align(U.info_keys[i], LV_ALIGN_TOP_RIGHT, -(LCD_HALF + 8), 104 + i * 42);
+        U.info_values[i] = text(U.info, &sb_font_text, C_PAPER, LV_ALIGN_TOP_LEFT, 0);
         lv_label_set_long_mode(U.info_values[i], LV_LABEL_LONG_MODE_DOTS);
-        lv_obj_set_width(U.info_values[i], 320);
+        lv_obj_set_size(U.info_values[i], 200, 34); /* one line, long names end in dots */
+        lv_obj_set_style_text_align(U.info_values[i], LV_TEXT_ALIGN_LEFT, 0);
+        lv_obj_align(U.info_values[i], LV_ALIGN_TOP_LEFT, LCD_HALF + 8, 100 + i * 42);
     }
+    /* One button for the whole update: its label says where it stands. */
+    U.info_update = pill(U.info, C_RAISED, C_PAPER, on_update, &U.info_update_label);
+    lv_obj_set_size(U.info_update, 260, 46);
+    lv_obj_set_style_text_font(U.info_update_label, &sb_font_small, 0);
+    lv_obj_align(U.info_update, LV_ALIGN_TOP_MID, 0, 324);
     U.info_back = back_pill(U.info, on_menu_back, &U.info_back_label);
 }
 
@@ -1193,7 +1216,29 @@ static void render_brightness(const sb_view_t *v, const sb_view_t *o, bool f) {
     lv_obj_set_hidden(U.bright_note, !v->night);
 }
 
+static void render_update(const sb_view_t *v) {
+    static const sb_text_id_t LABEL[] = {
+        [SB_UPDATE_IDLE] = SB_TXT_UPDATE_CHECK,         [SB_UPDATE_CHECKING] = SB_TXT_UPDATE_CHECKING,
+        [SB_UPDATE_CURRENT] = SB_TXT_UPDATE_CURRENT,    [SB_UPDATE_FOUND] = SB_TXT_UPDATE_INSTALL,
+        [SB_UPDATE_RUNNING] = SB_TXT_UPDATE_RUNNING,    [SB_UPDATE_OFFLINE] = SB_TXT_UPDATE_OFFLINE,
+        [SB_UPDATE_NO_ANSWER] = SB_TXT_UPDATE_NO_ANSWER, [SB_UPDATE_LATER] = SB_TXT_UPDATE_LATER,
+    };
+    char label[48];
+    lv_snprintf(label, sizeof(label), sb_text(v->locale, LABEL[v->update]), v->update_version);
+    if (strcmp(lv_label_get_text(U.info_update_label), label) != 0) lv_label_set_text(U.info_update_label, label);
+    const bool found = v->update == SB_UPDATE_FOUND;
+    lv_obj_set_style_bg_color(U.info_update, lv_color_hex(found ? C_DAWN : C_RAISED), 0);
+    lv_obj_set_style_text_color(U.info_update_label, lv_color_hex(found ? C_NIGHT : C_PAPER), 0);
+    const bool busy = v->update == SB_UPDATE_CHECKING || v->update == SB_UPDATE_RUNNING;
+    if (busy) {
+        lv_obj_add_state(U.info_update, LV_STATE_DISABLED);
+    } else {
+        lv_obj_remove_state(U.info_update, LV_STATE_DISABLED);
+    }
+}
+
 static void render_info(const sb_view_t *v) {
+    render_update(v);
     const sb_locale_t l = v->locale;
     char battery[48], wifi[64], memory[48];
     if (v->battery < 0) {
