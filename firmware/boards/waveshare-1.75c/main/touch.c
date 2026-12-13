@@ -39,8 +39,8 @@ static void read_touch(lv_indev_t *indev, lv_indev_data_t *data) {
     static int32_t last_x, last_y;
     static bool was_pressed;
     if (read_point(&last_x, &last_y)) {
-        data->state = LV_INDEV_STATE_PRESSED;
-        sb_core_touch(); /* lights the screen up at night */
+        /* lights the screen up at night; does nothing while it is switched off */
+        data->state = sb_core_touch() ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
         /* One line per tap, to check position and direction on a new board. */
         if (!was_pressed) ESP_LOGI(TAG, "tap at %ld,%ld", (long)last_x, (long)last_y);
         was_pressed = true;

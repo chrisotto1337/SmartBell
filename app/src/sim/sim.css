@@ -178,3 +178,30 @@ body[data-preview] .status,
 body[data-preview] .tools {
   display: none;
 }
+
+.side-key {
+  position: absolute;
+  top: 50%;
+  right: -1.1rem;
+  transform: translateY(-50%);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 0.9rem 0.45rem;
+  border: 0;
+  border-radius: 0.6rem;
+  background: var(--raised, #232b5c);
+  color: var(--mist, #9aa3c7);
+  cursor: pointer;
+  touch-action: none;
+}
+
+.side-key:active {
+  transform: translateY(-50%) translateX(-2px);
+}
+
+.side-key:focus-visible {
+  outline: 3px solid var(--sky);
+  outline-offset: 3px;
+}

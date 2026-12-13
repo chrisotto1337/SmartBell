@@ -59,6 +59,14 @@ void sb_hal_net_send(const char *json) { js_net_send(json); }
 sb_locale_t sb_hal_default_locale(void) { return js_locale() == 1 ? SB_LOCALE_EN : SB_LOCALE_DE; }
 void sb_hal_log(const char *message) { js_log(message); }
 void sb_hal_display_brightness(int percent) { js_brightness(percent); }
+IMPORT(js_button) int js_button(void);
+IMPORT(js_power_off) void js_power_off(void);
+sb_button_t sb_hal_power_button(void) { return (sb_button_t)js_button(); }
+bool sb_hal_power_off(void) {
+    js_power_off();
+    return true;
+}
+
 bool sb_hal_memory(int *internal_kb, int *psram_kb) {
     (void)internal_kb;
     (void)psram_kb;
@@ -130,8 +138,7 @@ static void read_pointer(lv_indev_t *indev, lv_indev_data_t *data) {
     data->continue_reading = queue_len > 0;
     data->point.x = pointer.x;
     data->point.y = pointer.y;
-    data->state = pointer.pressed ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
-    if (pointer.pressed) sb_core_touch();
+    data->state = pointer.pressed && sb_core_touch() ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
 }
 
 static uint32_t tick(void) { return (uint32_t)js_millis(); }

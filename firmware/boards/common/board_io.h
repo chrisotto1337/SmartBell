@@ -16,6 +16,9 @@ void display_brightness(int percent);
 
 /** Battery level and charging, from the board's battery.c. False without a battery. */
 bool board_battery(int *percent, bool *charging);
+/** Power key (sb_hal.h values: 0 none, 1 short, 2 long) and switching off; boards without return 0 / false. */
+int board_power_button(void);
+bool board_power_off(void);
 
 /** CST820 touch as an LVGL pointer device. */
 void touch_init(void);

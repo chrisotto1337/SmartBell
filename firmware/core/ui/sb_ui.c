@@ -47,6 +47,8 @@ static struct {
         *bright_back_label, *bright_minus, *bright_plus;
     /* Info */
     lv_obj_t *info, *info_title, *info_keys[5], *info_values[5], *info_back, *info_back_label;
+    /* Asks before switching off */
+    lv_obj_t *poweroff, *po_title, *po_next, *po_warn, *po_yes, *po_yes_label, *po_no, *po_no_label;
     lv_obj_t *app, *canvas, *app_close, *app_error;
     lv_obj_t *talk, *talk_title, *talk_note, *talk_mic, *talk_mic_label, *talk_dot, *talk_status, *talk_heard, *talk_text,
         *talk_back, *talk_back_label;
@@ -706,6 +708,34 @@ static void build_menu(lv_obj_t *scr) {
     U.info_back = back_pill(U.info, on_menu_back, &U.info_back_label);
 }
 
+static void on_power_yes(lv_event_t *e) {
+    (void)e;
+    sb_core_power_off_confirm();
+}
+static void on_power_no(lv_event_t *e) {
+    (void)e;
+    sb_core_power_off_cancel();
+}
+
+static void build_power_off(lv_obj_t *scr) {
+    U.poweroff = layer(scr, C_NIGHT);
+    U.po_title = text(U.poweroff, &sb_font_title, C_PAPER, LV_ALIGN_TOP_MID, 92);
+    U.po_next = text(U.poweroff, &sb_font_text, C_DAWN, LV_ALIGN_TOP_MID, 150);
+    wrap(U.po_next, 320);
+    U.po_warn = text(U.poweroff, &sb_font_small, C_MIST, LV_ALIGN_TOP_MID, 196);
+    wrap(U.po_warn, 310);
+    U.po_yes = pill(U.poweroff, C_NIGHT, C_ROSE, on_power_yes, &U.po_yes_label);
+    lv_obj_set_size(U.po_yes, 240, 58);
+    lv_obj_set_style_border_width(U.po_yes, 2, 0);
+    lv_obj_set_style_border_color(U.po_yes, lv_color_hex(C_ROSE), 0);
+    lv_obj_set_style_text_font(U.po_yes_label, &sb_font_text, 0);
+    lv_obj_align(U.po_yes, LV_ALIGN_TOP_MID, 0, 276);
+    U.po_no = pill(U.poweroff, C_DAWN, C_NIGHT, on_power_no, &U.po_no_label);
+    lv_obj_set_size(U.po_no, 200, 52);
+    lv_obj_set_style_text_font(U.po_no_label, &sb_font_text, 0);
+    lv_obj_align(U.po_no, LV_ALIGN_TOP_MID, 0, 346);
+}
+
 static void build_app_screens(lv_obj_t *scr) {
     build_menu(scr);
     U.app = layer(scr, C_NIGHT);
@@ -765,6 +795,7 @@ static void build_app_screens(lv_obj_t *scr) {
     lv_obj_align(U.talk_back, LV_ALIGN_BOTTOM_MID, 0, -30);
 
     build_wifi_screens(scr);
+    build_power_off(scr);
     sb_core_set_drawer(&DRAWER);
 }
 
@@ -1206,6 +1237,8 @@ void sb_ui_render(const sb_view_t *v) {
     show(U.apps, v->mode == SB_MODE_APPS);
     show(U.bright, v->mode == SB_MODE_BRIGHTNESS);
     show(U.info, v->mode == SB_MODE_INFO);
+    show(U.poweroff, v->mode == SB_MODE_POWER_OFF);
+    if (v->mode == SB_MODE_POWER_OFF) set_text(U.po_next, v->next, o->next, f || o->mode != SB_MODE_POWER_OFF);
     if (v->mode == SB_MODE_WIFI) render_wifi(v, o, f);
     if (U.menu_ai != (int)v->ai) {
         U.menu_ai = v->ai;
@@ -1241,6 +1274,10 @@ void sb_ui_render(const sb_view_t *v) {
         lv_label_set_text(U.bright_title, sb_text(v->locale, SB_TXT_BRIGHTNESS));
         lv_label_set_text(U.bright_note, sb_text(v->locale, SB_TXT_BRIGHTNESS_NIGHT));
         lv_label_set_text(U.info_title, sb_text(v->locale, SB_TXT_INFO));
+        lv_label_set_text(U.po_title, sb_text(v->locale, SB_TXT_POWER_TITLE));
+        lv_label_set_text(U.po_warn, sb_text(v->locale, SB_TXT_POWER_WARN));
+        lv_label_set_text(U.po_yes_label, sb_text(v->locale, SB_TXT_POWER_OFF));
+        lv_label_set_text(U.po_no_label, sb_text(v->locale, SB_TXT_POWER_CANCEL));
         lv_label_set_text(U.apps_back_label, sb_text(v->locale, SB_TXT_WIFI_BACK));
         lv_label_set_text(U.bright_back_label, sb_text(v->locale, SB_TXT_WIFI_BACK));
         lv_label_set_text(U.info_back_label, sb_text(v->locale, SB_TXT_WIFI_BACK));

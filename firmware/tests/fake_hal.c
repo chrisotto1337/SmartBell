@@ -91,6 +91,15 @@ bool sb_hal_plugin_load(const sb_plugin_ref_t *ref, const sb_plugin_api_t *api, 
     return false;
 }
 void sb_hal_plugin_unload(const char *name) { (void)name; FAKE.plugin_unloads++; }
+sb_button_t sb_hal_power_button(void) {
+    const sb_button_t b = FAKE.button;
+    FAKE.button = SB_BUTTON_NONE;
+    return b;
+}
+bool sb_hal_power_off(void) {
+    FAKE.powered_off = true;
+    return true;
+}
 bool sb_hal_memory(int *internal_kb, int *psram_kb) {
     *internal_kb = 120;
     *psram_kb = 7900;

@@ -54,3 +54,7 @@ bool board_battery(int *percent, bool *charging) {
     *charging = gpio_get_level(PIN_BAT_STAT) == 0;
     return true;
 }
+
+/* The PWR key of the 1.43C is not wired to anything the firmware can read. */
+int board_power_button(void) { return 0; }
+bool board_power_off(void) { return false; }

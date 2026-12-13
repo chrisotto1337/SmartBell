@@ -111,7 +111,16 @@ lv_display_t *display_init(void) {
  * the register in bits 8..15, like the SH8601 driver does for its own commands. */
 void display_brightness(int percent) {
     if (!panel_io) return;
-    if (percent < 1) percent = 1;
+    static bool off;
+    if (percent <= 0) { /* switched off with the power key */
+        if (!off) esp_lcd_panel_disp_on_off(panel, false);
+        off = true;
+        return;
+    }
+    if (off) {
+        esp_lcd_panel_disp_on_off(panel, true);
+        off = false;
+    }
     if (percent > 100) percent = 100;
     const uint8_t value = (uint8_t)(percent * 255 / 100);
     esp_lcd_panel_io_tx_param(panel_io, (0x02 << 24) | (0x51 << 8), &value, 1);
