@@ -34,7 +34,7 @@ Jedes Mal:
    - **ESP-IDF: SDK Configuration Editor**, Abschnitt **SmartBell**: WLAN-Name, WLAN-Passwort, Server und Zeitzone. Speichern. Das landet in `sdkconfig`, das git ignoriert. Nie committen.
 7. **ESP-IDF: Build, Flash and Monitor** (das Flammen-Symbol). Der erste Build dauert einige Minuten.
 
-Startet das Flashen nicht: **BOOT** gedrückt halten, kurz **RESET** drücken, **BOOT** loslassen, erneut flashen, danach **RESET** drücken.
+Das Board hat nur zwei Tasten, **PWR** und **BOOT**, kein RESET. Meldet das Flashen „port is busy“, belegt ein anderes Programm (etwa ein noch offener Monitor) den Anschluss: schließen. Startet das Flashen trotzdem nicht: **BOOT** gedrückt halten, USB-Kabel ab- und wieder anstecken (mit Akku vorher **PWR** lange drücken zum Ausschalten), **BOOT** loslassen, erneut flashen, danach USB einmal ab- und anstecken.
 
 ## Zurück zur Werks-Firmware
 
