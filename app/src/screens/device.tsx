@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { api, type Alarm, type AlarmInput, type Device, type Night, type Plugin, type Sound } from "../api";
+import { api, type Alarm, type AlarmInput, type AlarmMusic, type Device, type Night, type Plugin, type Sound } from "../api";
 import { daysText, t } from "../i18n";
 import { go } from "../router";
 import { previewSound } from "../sim/audio";
@@ -8,7 +8,7 @@ import { Field, Notice, Screen, useAction } from "../ui";
 const SOUNDS: Sound[] = ["chime", "birds", "beep"];
 const SNOOZE = [5, 9, 10, 15];
 
-export function DeviceScreen({ id, isAdmin }: { id: string; isAdmin: boolean }) {
+export function DeviceScreen({ id, isAdmin, meId }: { id: string; isAdmin: boolean; meId: string }) {
   const [device, setDevice] = useState<Device | null>(null);
   const [alarms, setAlarms] = useState<Alarm[]>([]);
   const [editing, setEditing] = useState<Alarm | "new" | null>(null);
@@ -181,10 +181,13 @@ export function DeviceScreen({ id, isAdmin }: { id: string; isAdmin: boolean }) 
       {editing && (
         <AlarmEditor
           alarm={editing === "new" ? null : editing}
+          ownerId={device.owner.id}
+          ownerName={device.owner.nickname}
+          ownClock={device.owner.id === meId}
           onClose={() => setEditing(null)}
-          onSave={async (input) => {
-            if (editing === "new") await api.addAlarm(id, input);
-            else await api.updateAlarm(id, editing.id, input);
+          onSave={async (input, music) => {
+            const { alarm } = editing === "new" ? await api.addAlarm(id, input) : await api.updateAlarm(id, editing.id, input);
+            if (music !== undefined) await api.setAlarmMusic(id, alarm.id, music);
             await load();
           }}
           onDelete={
@@ -203,15 +206,23 @@ export function DeviceScreen({ id, isAdmin }: { id: string; isAdmin: boolean }) 
 
 function AlarmEditor({
   alarm,
+  ownerId,
+  ownerName,
+  ownClock,
   onClose,
   onSave,
   onDelete,
 }: {
   alarm: Alarm | null;
+  ownerId: string;
+  ownerName: string;
+  ownClock: boolean;
   onClose: () => void;
-  onSave: (input: AlarmInput) => Promise<void>;
+  /** music: undefined = unchanged, null = none */
+  onSave: (input: AlarmInput, music: AlarmMusic | null | undefined) => Promise<void>;
   onDelete?: () => Promise<void>;
 }) {
+  const [music, setMusic] = useState<AlarmMusic | null | undefined>(undefined);
   const [time, setTime] = useState(alarm?.time ?? "07:00");
   const [days, setDays] = useState(alarm?.days ?? 0x1f);
   const [label, setLabel] = useState(alarm?.label ?? "");
@@ -232,7 +243,7 @@ function AlarmEditor({
         onSubmit={(e) => {
           e.preventDefault();
           run(async () => {
-            await onSave({ time, days, label, sound, snooze, enabled: alarm?.enabled ?? true });
+            await onSave({ time, days, label, sound, snooze, enabled: alarm?.enabled ?? true }, music);
             close();
           });
         }}
@@ -296,6 +307,14 @@ function AlarmEditor({
             </label>
           ))}
         </fieldset>
+
+        <MusicPicker
+          current={music === undefined ? alarm?.music ?? null : music}
+          ownerId={ownerId}
+          ownerName={ownerName}
+          ownClock={ownClock}
+          onChange={setMusic}
+        />
 
         <button class="primary" disabled={busy}>{t("alarm.save")}</button>
         <Notice error={error} />
@@ -478,4 +497,108 @@ function PluginSection({ device, isAdmin, reload }: { device: Device; isAdmin: b
 function PluginState({ state }: { state: string | undefined }) {
   const key = state === "loaded" ? "plugins.loaded" : state === "failed" || state === "off" ? "plugins.failed" : "plugins.waiting";
   return <span class={state === "failed" || state === "off" ? "block plugin-state danger-text" : "block plugin-state quiet"}>{t(key)}</span>;
+}
+
+/** Spotify playlist for an alarm. The clock rings with its own sound too. */
+function MusicPicker({
+  current,
+  ownerId,
+  ownerName,
+  ownClock,
+  onChange,
+}: {
+  current: AlarmMusic | null;
+  ownerId: string;
+  ownerName: string;
+  ownClock: boolean;
+  onChange: (music: AlarmMusic | null) => void;
+}) {
+  const [state, setState] = useState<"loading" | "off" | "unlinked" | "ready" | "error">("loading");
+  const [playlists, setPlaylists] = useState<{ uri: string; name: string }[]>([]);
+  const [speakers, setSpeakers] = useState<{ id: string; name: string }[]>([]);
+  useEffect(() => {
+    api
+      .spotifyStatus(ownerId)
+      .then(async (s) => {
+        if (!s.configured) return setState("off");
+        if (!s.linked) return setState("unlinked");
+        const [p, d] = await Promise.all([api.spotifyPlaylists(ownerId), api.spotifyDevices(ownerId)]);
+        setPlaylists(p.playlists);
+        setSpeakers(d.devices);
+        setState("ready");
+      })
+      .catch(() => setState("error"));
+  }, [ownerId]);
+
+  if (state === "off" || state === "loading") return null;
+  const draft: AlarmMusic = current ?? { uri: "", name: "", deviceId: null, deviceName: "", volume: 40 };
+  // Keep the chosen speaker visible even if it is switched off right now.
+  const speakerList = current?.deviceId && !speakers.some((s) => s.id === current.deviceId)
+    ? [...speakers, { id: current.deviceId, name: current.deviceName }]
+    : speakers;
+  return (
+    <fieldset class="music">
+      <legend>{t("music.title")}</legend>
+      {state === "unlinked" &&
+        (ownClock ? (
+          <a href="#/spotify" class="text">{t("music.connect")}</a>
+        ) : (
+          <small class="quiet">{t("music.notLinked", { name: ownerName })}</small>
+        ))}
+      {state === "error" && <small class="notice">{t("music.error")}</small>}
+      {state === "ready" && (
+        <>
+          <label class="field">
+            <span>{t("music.playlist")}</span>
+            <select
+              value={current?.uri ?? ""}
+              onChange={(e) => {
+                const uri = e.currentTarget.value;
+                if (!uri) return onChange(null);
+                const name = playlists.find((p) => p.uri === uri)?.name ?? current?.name ?? "";
+                onChange({ ...draft, uri, name });
+              }}
+            >
+              <option value="">{t("music.none")}</option>
+              {current && !playlists.some((p) => p.uri === current.uri) && <option value={current.uri}>{current.name}</option>}
+              {playlists.map((p) => (
+                <option key={p.uri} value={p.uri}>{p.name}</option>
+              ))}
+            </select>
+          </label>
+          {current && (
+            <>
+              <label class="field">
+                <span>{t("music.speaker")}</span>
+                <select
+                  value={current.deviceId ?? ""}
+                  onChange={(e) => {
+                    const id = e.currentTarget.value || null;
+                    onChange({ ...current, deviceId: id, deviceName: speakerList.find((s) => s.id === id)?.name ?? "" });
+                  }}
+                >
+                  <option value="">{t("music.activeSpeaker")}</option>
+                  {speakerList.map((s) => (
+                    <option key={s.id} value={s.id}>{s.name}</option>
+                  ))}
+                </select>
+              </label>
+              <label class="field">
+                <span>{t("music.volume", { volume: String(current.volume) })}</span>
+                <input
+                  type="range"
+                  min={5}
+                  max={100}
+                  step={5}
+                  value={current.volume}
+                  onInput={(e) => onChange({ ...current, volume: Number(e.currentTarget.value) })}
+                />
+              </label>
+              <small class="quiet">{t("music.hint")}</small>
+            </>
+          )}
+        </>
+      )}
+    </fieldset>
+  );
 }

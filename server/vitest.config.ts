@@ -1,4 +1,4 @@
-import { generateKeyPairSync } from "node:crypto";
+import { generateKeyPairSync, randomBytes } from "node:crypto";
 import path from "node:path";
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
@@ -19,6 +19,9 @@ export default defineConfig(async () => {
             SETUP_TOKEN: "test-setup-token",
             PLUGIN_PUBLIC_KEY: raw.toString("hex"),
             TEST_PLUGIN_KEY: JSON.stringify(privateKey.export({ format: "jwk" })),
+            SPOTIFY_CLIENT_ID: "test-client",
+            SPOTIFY_CLIENT_SECRET: "test-secret",
+            TOKEN_KEY: randomBytes(32).toString("base64"),
           },
         },
       }),

@@ -47,8 +47,10 @@ Plugin host with `elf_loader`, signing in CI, admin approval, safe mode.
 
 **Built:** plugin interface and safe mode in the core (host tests), ELF loader with signature check on the board (compiles in CI), signing in CI, catalog, approval per clock and status in server and app, two example plugins (night light, crash test). **Still open:** running it on the first board.
 
-### M8 Spotify
+### M8 Spotify (built)
 Linking Spotify accounts per member, wake up to a playlist. Evaluate playback on the device.
+
+**Built:** Spotify login per member with encrypted tokens, a playlist and speaker per alarm, playback starts when the clock rings and pauses on snooze, errors shown in the app. Playback on the clock itself: not possible without Spotify's partner SDK, see `docs/SPOTIFY.md`. **Still open:** a real Spotify app (needs Premium), tested here against a stand-in for Spotify.
 
 ### M9 Talking to AI
 Voice pipeline with Claude, AI profile per member, safeguards for minors.

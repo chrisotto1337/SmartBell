@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { pauseMusic, spotifyConfigured, wakeWithMusic, type AlarmMusic } from "./spotify";
 import { deviceApps } from "./apps";
 import { getMember } from "./db";
 import { deviceConfig, getDevice, newPairingCode, PAIRING_TTL } from "./devices";
@@ -117,6 +118,7 @@ export class DeviceConnection extends DurableObject<Bindings> {
 
   private async ring(att: Attachment, msg: Record<string, unknown>) {
     await this.env.DB.prepare("UPDATE devices SET last_seen_at = ? WHERE id = ?").bind(now(), att.deviceId).run();
+    if (typeof msg.alarmId === "string") await this.music(att.deviceId, msg.alarmId, String(msg.event));
     // A one-time alarm is done after it rang; the device already switched it off.
     if ((msg.event === "dismissed" || msg.event === "timeout") && typeof msg.alarmId === "string") {
       const result = await this.env.DB.prepare(
@@ -129,6 +131,23 @@ export class DeviceConnection extends DurableObject<Bindings> {
         await this.refresh();
       }
     }
+  }
+
+  /** Spotify music for the alarm, if it has some. Runs after the reply, so the clock never waits. */
+  private async music(deviceId: string, alarmId: string, event: string) {
+    if (!["started", "resumed", "snoozed", "timeout"].includes(event) || !spotifyConfigured(this.env)) return;
+    const row = await this.env.DB.prepare(
+      `SELECT m.*, d.member_id FROM alarm_music m JOIN alarms a ON a.id = m.alarm_id JOIN devices d ON d.id = a.device_id
+       WHERE m.alarm_id = ? AND a.device_id = ?`,
+    )
+      .bind(alarmId, deviceId)
+      .first<AlarmMusic & { member_id: string }>();
+    if (!row) return;
+    const work =
+      event === "started" || event === "resumed"
+        ? wakeWithMusic(this.env, row.member_id, row)
+        : pauseMusic(this.env, row.member_id, row);
+    this.ctx.waitUntil(work);
   }
 
   /** Battery level, so parents see in the app when a clock needs charging. */

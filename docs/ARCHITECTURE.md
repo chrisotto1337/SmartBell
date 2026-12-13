@@ -177,7 +177,7 @@ The format of `config` is defined in `firmware/core/include/sb_config.h` and `se
 
 ## 9. External services and AI
 
-- **Spotify.** Each member links their own Spotify account (OAuth). Spotify's development mode currently requires a Premium account for the app owner and allows up to five authorised users per app. That fits one family. More families need their own app ID or Spotify's approval. Playing audio directly on the device is evaluated in milestone 8.
+- **Spotify.** Each member links their own Spotify account (OAuth, tokens encrypted with AES-GCM). An alarm can start a playlist on a Spotify Connect device; the clock still rings with its own sound. Development mode needs Premium and allows five accounts per app, which fits one family. Playing on the clock itself is not possible without Spotify's partner SDK. See `docs/SPOTIFY.md`.
 - **Claude (Anthropic API).** Members never log into Claude. The server calls the API with the maintainer's key. Anthropic allows products for minors only with additional safeguards, so SmartBell has: a clear "you are talking to an AI" notice, content moderation, an age-appropriate system prompt per member, time limits, and conversations visible to the family admin.
 - **Gemini.** Not used for kids: the Gemini API terms exclude services aimed at or likely used by people under 18.
 - **Voice.** Microphone, then speech-to-text, then Claude, then text-to-speech, then speaker. Providers are decided in milestone 9.
@@ -221,7 +221,7 @@ docs/            architecture, roadmap, guides
 
 | Decision | When |
 |---|---|
-| Spotify playback on the device | Milestone 8 |
+| Spotify playback on the device | Decided in milestone 8: Spotify Connect, not on the clock (`docs/SPOTIFY.md`) |
 | Speech-to-text and text-to-speech providers | Milestone 9 |
 | Moderation process for public content once other families join | Before the first other family |
 | Licence for this repository | Before the website goes live |

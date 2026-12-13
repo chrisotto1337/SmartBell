@@ -136,9 +136,27 @@ export interface Alarm {
   snooze: number;
   sound: Sound;
   label: string;
+  music: AlarmMusic | null;
 }
 
-export type AlarmInput = Omit<Alarm, "id">;
+export type AlarmInput = Omit<Alarm, "id" | "music">;
+
+/** A Spotify playlist for an alarm, played on a Spotify Connect device. */
+export interface AlarmMusic {
+  uri: string;
+  name: string;
+  deviceId: string | null;
+  deviceName: string;
+  volume: number;
+}
+
+export interface SpotifyStatus {
+  configured: boolean;
+  linked: boolean;
+  displayName: string | null;
+  lastWakeAt: number | null;
+  lastError: string | null;
+}
 
 export class ApiError extends Error {
   constructor(
@@ -262,6 +280,22 @@ export const api = {
   updateAlarm: (deviceId: string, alarmId: string, changes: Partial<AlarmInput>) =>
     call<{ alarm: Alarm }>("PATCH", `/devices/${deviceId}/alarms/${alarmId}`, changes),
   deleteAlarm: (deviceId: string, alarmId: string) => call("DELETE", `/devices/${deviceId}/alarms/${alarmId}`),
+  setAlarmMusic: (deviceId: string, alarmId: string, music: AlarmMusic | null) =>
+    music
+      ? call("PUT", `/devices/${deviceId}/alarms/${alarmId}/music`, music)
+      : call("DELETE", `/devices/${deviceId}/alarms/${alarmId}/music`),
+
+  spotifyStatus: (memberId?: string) =>
+    call<SpotifyStatus>("GET", `/spotify/status${memberId ? `?member=${memberId}` : ""}`),
+  spotifyLink: () => call<{ url: string }>("POST", "/spotify/link"),
+  spotifyUnlink: (memberId?: string) => call("DELETE", `/spotify/link${memberId ? `?member=${memberId}` : ""}`),
+  spotifyPlaylists: (memberId: string) =>
+    call<{ playlists: { uri: string; name: string }[] }>("GET", `/spotify/playlists?member=${memberId}`),
+  spotifyDevices: (memberId: string) =>
+    call<{ devices: { id: string; name: string; type: string; active: boolean }[] }>(
+      "GET",
+      `/spotify/devices?member=${memberId}`,
+    ),
 
   families: () =>
     call<{ families: { id: string; name: string; createdAt: number; memberCount: number }[] }>(

@@ -60,6 +60,17 @@ try {
     console.log("Setting SETUP_TOKEN secret …");
     wrangler(["secret", "put", "SETUP_TOKEN", "--config", deployConfig], process.env.SETUP_TOKEN);
   }
+  // Optional services: each secret is set only when the GitHub secret exists.
+  for (const [name, value] of [
+    ["SPOTIFY_CLIENT_ID", process.env.SPOTIFY_CLIENT_ID],
+    ["SPOTIFY_CLIENT_SECRET", process.env.SPOTIFY_CLIENT_SECRET],
+    ["TOKEN_KEY", process.env.TOKEN_KEY],
+    ["ANTHROPIC_API_KEY", process.env.ANTHROPIC_API_KEY],
+  ]) {
+    if (!value) continue;
+    console.log(`Setting ${name} secret …`);
+    wrangler(["secret", "put", name, "--config", deployConfig], value);
+  }
 } finally {
   rmSync(deployConfig, { force: true });
 }

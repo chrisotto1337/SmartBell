@@ -19,6 +19,7 @@ import { DAY, newId, now } from "../util";
 import { deviceApps, getApp, MAX_APPS_PER_DEVICE, runnable } from "../apps";
 import { getSkin, nameFor, visibleTo } from "../skins";
 import { readJson } from "./json";
+import { getAccount, spotifyConfigured, URI, type AlarmMusic } from "../spotify";
 import { devicePlugins, MAX_PLUGINS_PER_DEVICE, supportsPlugins, type PluginRow } from "../plugins";
 
 export const devices = new Hono<AppEnv>();
@@ -29,8 +30,21 @@ const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const MAX_FAILED_PAIRINGS = 10;
 const PAIRING_WINDOW = DAY / 96; // 15 minutes
 
-function alarmJson(a: AlarmRow) {
+function musicJson(m: AlarmMusic | undefined) {
+  return m ? { uri: m.uri, name: m.name, deviceId: m.device_id, deviceName: m.device_name, volume: m.volume } : null;
+}
+
+async function musicFor(db: D1Database, deviceId: string): Promise<Map<string, AlarmMusic>> {
+  const { results } = await db
+    .prepare("SELECT m.* FROM alarm_music m JOIN alarms a ON a.id = m.alarm_id WHERE a.device_id = ?")
+    .bind(deviceId)
+    .all<AlarmMusic & { alarm_id: string }>();
+  return new Map(results.map((m) => [m.alarm_id, m]));
+}
+
+function alarmJson(a: AlarmRow, music?: AlarmMusic) {
   return {
+    music: musicJson(music),
     id: a.id,
     time: a.time,
     days: a.days,
@@ -170,7 +184,11 @@ devices.get("/:id", async (c) => {
   const found = await loadDevice(c, c.req.param("id"));
   if (!found) return c.json({ error: "not_found" }, 404);
   const alarms = await listAlarms(c.env.DB, found.device.id);
-  return c.json({ device: await deviceJson(c, found.device, found.owner), alarms: alarms.map(alarmJson) });
+  const music = await musicFor(c.env.DB, found.device.id);
+  return c.json({
+    device: await deviceJson(c, found.device, found.owner),
+    alarms: alarms.map((a) => alarmJson(a, music.get(a.id))),
+  });
 });
 
 devices.patch("/:id", async (c) => {
@@ -374,7 +392,58 @@ devices.patch("/:id/alarms/:alarmId", async (c) => {
     .bind(next.time, next.days, next.enabled, next.snooze, next.sound, next.label, next.updated_at, next.id)
     .run();
   await configChanged(c.env, found.device.id);
-  return c.json({ alarm: alarmJson(next) });
+  return c.json({ alarm: alarmJson(next, (await musicFor(c.env.DB, found.device.id)).get(next.id)) });
+});
+
+/**
+ * Music for an alarm: a playlist from the clock owner's Spotify, played on one
+ * of their Spotify Connect devices. The clock rings with its own sound as well.
+ */
+devices.put("/:id/alarms/:alarmId/music", async (c) => {
+  const found = await loadDevice(c, c.req.param("id"));
+  if (!found) return c.json({ error: "not_found" }, 404);
+  const alarm = await c.env.DB.prepare("SELECT id FROM alarms WHERE id = ? AND device_id = ?")
+    .bind(c.req.param("alarmId"), found.device.id)
+    .first();
+  if (!alarm) return c.json({ error: "not_found" }, 404);
+  const body = await readJson<Record<string, unknown>>(c);
+  const ok =
+    body &&
+    typeof body.uri === "string" &&
+    URI.test(body.uri) &&
+    typeof body.name === "string" &&
+    body.name.trim().length > 0 &&
+    body.name.length <= 100 &&
+    (body.deviceId === null || (typeof body.deviceId === "string" && /^[A-Za-z0-9]{1,64}$/.test(body.deviceId))) &&
+    typeof body.deviceName === "string" &&
+    body.deviceName.length <= 60 &&
+    typeof body.volume === "number" &&
+    Number.isInteger(body.volume) &&
+    body.volume >= 5 &&
+    body.volume <= 100;
+  if (!ok) return c.json({ error: "invalid_input" }, 400);
+  if (!spotifyConfigured(c.env) || !(await getAccount(c.env, found.owner.id))) {
+    return c.json({ error: "spotify_not_linked" }, 409);
+  }
+  await c.env.DB.prepare(
+    `INSERT INTO alarm_music (alarm_id, uri, name, device_id, device_name, volume) VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT (alarm_id) DO UPDATE SET uri = excluded.uri, name = excluded.name, device_id = excluded.device_id,
+       device_name = excluded.device_name, volume = excluded.volume`,
+  )
+    .bind(alarm.id, body.uri, (body.name as string).trim(), body.deviceId, body.deviceName, body.volume)
+    .run();
+  return c.json({ ok: true });
+});
+
+devices.delete("/:id/alarms/:alarmId/music", async (c) => {
+  const found = await loadDevice(c, c.req.param("id"));
+  if (!found) return c.json({ error: "not_found" }, 404);
+  await c.env.DB.prepare(
+    "DELETE FROM alarm_music WHERE alarm_id = (SELECT id FROM alarms WHERE id = ? AND device_id = ?)",
+  )
+    .bind(c.req.param("alarmId"), found.device.id)
+    .run();
+  return c.json({ ok: true });
 });
 
 devices.delete("/:id/alarms/:alarmId", async (c) => {

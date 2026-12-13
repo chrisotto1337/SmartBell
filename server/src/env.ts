@@ -11,6 +11,11 @@ export interface Bindings {
   FIRMWARE_REPO?: string;
   /** Public key for plugin signatures: uncompressed P-256 point as hex (plugins/public-key.txt). */
   PLUGIN_PUBLIC_KEY?: string;
+  /** Spotify app (developer dashboard). The secret and TOKEN_KEY are Cloudflare secrets. */
+  SPOTIFY_CLIENT_ID?: string;
+  SPOTIFY_CLIENT_SECRET?: string;
+  /** 32 random bytes as base64: encrypts tokens of other services at rest. */
+  TOKEN_KEY?: string;
 }
 
 export interface Variables {
