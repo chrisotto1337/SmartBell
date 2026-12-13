@@ -29,6 +29,9 @@ IMPORT(js_net_send) void js_net_send(const char *json);
 IMPORT(js_locale) int js_locale(void);
 IMPORT(js_log) void js_log(const char *message);
 IMPORT(js_brightness) void js_brightness(int percent);
+IMPORT(js_voice_start) int js_voice_start(void);
+IMPORT(js_voice_stop) void js_voice_stop(uint32_t id, const char *device_id, const char *secret, const char *local_time, int locale);
+IMPORT(js_voice_cancel) void js_voice_cancel(void);
 IMPORT(js_flush) void js_flush(int x1, int y1, int x2, int y2, const uint32_t *fb, int stride);
 
 /* ---- HAL */
@@ -60,6 +63,12 @@ bool sb_hal_battery(int *percent, bool *charging) {
     (void)charging;
     return false;
 }
+bool sb_hal_voice_start(void) { return js_voice_start() != 0; }
+void sb_hal_voice_stop(const sb_voice_request_t *r) {
+    js_voice_stop(r->id, r->device_id, r->secret, r->local_time, r->locale == SB_LOCALE_EN ? 1 : 0);
+}
+void sb_hal_voice_cancel(void) { js_voice_cancel(); }
+
 /* Plugins are native code for the clock's chip; the simulator cannot run them. */
 void sb_hal_plugins_sync(const sb_plugin_ref_t *refs, int count) {
     (void)refs;
@@ -157,6 +166,9 @@ EXPORT(sim_dismiss) void sim_dismiss(void) { sb_core_dismiss(); }
 EXPORT(sim_preview_app) void sim_preview_app(const char *code) { sb_core_preview_app(code); }
 EXPORT(sim_close_app) void sim_close_app(void) { sb_core_close_app(); }
 EXPORT(sim_net_message) void sim_net_message(const char *json) { sb_core_net_message(json); }
+EXPORT(sim_voice_result) void sim_voice_result(uint32_t id, int ok, const char *heard, const char *reply) {
+    sb_core_voice_result(id, ok != 0, heard, reply);
+}
 EXPORT(sim_device_id) const char *sim_device_id(void) { return sb_core_device_id(); }
 EXPORT(sim_alloc) void *sim_alloc(size_t size) { return malloc(size); }
 EXPORT(sim_free) void sim_free(void *ptr) { free(ptr); }

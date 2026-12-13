@@ -16,6 +16,15 @@ export interface Bindings {
   SPOTIFY_CLIENT_SECRET?: string;
   /** 32 random bytes as base64: encrypts tokens of other services at rest. */
   TOKEN_KEY?: string;
+  /** Workers AI: speech-to-text, safety check, optional text-to-speech. */
+  AI?: Ai;
+  /** Talking to Claude: the maintainer's Anthropic API key (Cloudflare secret) and the model. */
+  ANTHROPIC_API_KEY?: string;
+  AI_MODEL?: string;
+  /** Optional Workers AI text-to-speech model, e.g. one that speaks German. Without it the clock shows text. */
+  TTS_MODEL?: string;
+  TTS_VOICE_DE?: string;
+  TTS_VOICE_EN?: string;
 }
 
 export interface Variables {

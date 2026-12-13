@@ -111,6 +111,7 @@ typedef struct {
         uint16_t from, to;  /* minutes after midnight, the night may cross midnight */
         uint8_t brightness; /* 5..100 percent while it is night */
     } night;
+    bool ai_enabled; /* a parent allowed talking to Claude on this clock */
     int plugin_count;
     sb_plugin_ref_t plugins[SB_MAX_PLUGINS];
     char firmware_version[16]; /* offered by the server, empty if none */

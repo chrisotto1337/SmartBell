@@ -28,6 +28,12 @@ typedef struct {
         void (*entry)(const struct sb_plugin_api *api);
     } plugin_files[4];
     int plugin_loads, plugin_unloads, plugin_syncs, synced_count;
+    /* voice */
+    bool no_mic;
+    bool recording;
+    int voice_starts, voice_stops, voice_cancels;
+    sb_voice_request_t last_voice;
+    char last_voice_device[40];
 } fake_hal_t;
 
 extern fake_hal_t FAKE;

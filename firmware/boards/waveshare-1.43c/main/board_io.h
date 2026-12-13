@@ -24,6 +24,14 @@ void touch_init(void);
 void audio_init(void);
 void audio_start(const char *sound);
 void audio_stop(void);
+/* Voice (voice.c): 16 kHz mono. Playing stops as soon as an alarm sound starts. */
+bool audio_mic_open(void);
+int audio_mic_read(int16_t *mono, int samples);
+void audio_mic_close(void);
+void audio_play_pcm(const int16_t *pcm, size_t samples);
+void audio_pcm_cancel(void);
+/* Hands finished voice answers to the core, from the main loop. */
+void voice_poll(void);
 
 /** Wi-Fi, time and the WebSocket to the server. Messages are queued for the main loop. */
 void net_init(const char *device_id);

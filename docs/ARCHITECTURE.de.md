@@ -180,7 +180,7 @@ Das Format von `config` ist in `firmware/core/include/sb_config.h` und `server/s
 - **Spotify.** Jedes Mitglied verbindet sein eigenes Spotify-Konto (OAuth, Tokens mit AES-GCM verschlüsselt). Ein Wecker kann eine Playlist auf einem Spotify-Connect-Gerät starten; der Wecker klingelt trotzdem mit seinem eigenen Ton. Der Entwicklungsmodus braucht Premium und erlaubt fünf Konten pro App, das passt für eine Familie. Abspielen auf dem Wecker selbst geht nicht ohne Spotifys Partner-SDK. Siehe `docs/SPOTIFY.de.md`.
 - **Claude (Anthropic API).** Mitglieder melden sich nie bei Claude an. Der Server ruft die API mit dem Schlüssel des Maintainers auf. Anthropic erlaubt Produkte für Minderjährige nur mit zusätzlichen Schutzmaßnahmen, deshalb hat SmartBell: einen klaren Hinweis „du sprichst mit einer KI", Inhaltsfilter, einen altersgerechten Systemprompt pro Mitglied, Zeitlimits und Gespräche, die der Familien-Admin einsehen kann.
 - **Gemini.** Wird für Kinder nicht genutzt: Die Bedingungen der Gemini API schließen Dienste aus, die sich an unter 18-Jährige richten oder wahrscheinlich von ihnen genutzt werden.
-- **Sprache.** Mikrofon, dann Spracherkennung, dann Claude, dann Sprachausgabe, dann Lautsprecher. Die Anbieter werden in Meilenstein 9 festgelegt.
+- **Stimme.** Push-to-talk am Wecker, dann Whisper, eine Sicherheitsprüfung mit Llama Guard, Claude, eine zweite Prüfung und optional Text-zu-Sprache, alles über `POST /api/device/voice`. Siehe `docs/AI.de.md`.
 
 ## 10. Datenschutz und Sicherheit
 

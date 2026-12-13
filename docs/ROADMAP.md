@@ -52,8 +52,10 @@ Linking Spotify accounts per member, wake up to a playlist. Evaluate playback on
 
 **Built:** Spotify login per member with encrypted tokens, a playlist and speaker per alarm, playback starts when the clock rings and pauses on snooze, errors shown in the app. Playback on the clock itself: not possible without Spotify's partner SDK, see `docs/SPOTIFY.md`. **Still open:** a real Spotify app (needs Premium), tested here against a stand-in for Spotify.
 
-### M9 Talking to AI
+### M9 Talking to AI (built)
 Voice pipeline with Claude, AI profile per member, safeguards for minors.
+
+**Built:** push-to-talk on the clock (core, simulator, board), server pipeline (Whisper, Llama Guard before and after, Claude, optional voice), AI profile per member set by a family admin (on/off, age group, questions per day, quiet time, note), AI notice, conversations visible to parents for 30 days. See `docs/AI.md`. **Still open:** a run with real models (needs the Anthropic key and Workers AI) and the microphone on the first board.
 
 ## Later
 - Other families and friends join, birthday SmartBells

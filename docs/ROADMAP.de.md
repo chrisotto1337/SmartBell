@@ -52,8 +52,10 @@ Spotify-Konten pro Mitglied verknüpfen, mit einer Playlist wecken. Wiedergabe d
 
 **Gebaut:** Spotify-Anmeldung pro Mitglied mit verschlüsselten Tokens, Playlist und Lautsprecher pro Wecker, Wiedergabe startet beim Klingeln und pausiert beim Schlummern, Fehler erscheinen in der App. Wiedergabe auf dem Wecker selbst: geht nicht ohne Spotifys Partner-SDK, siehe `docs/SPOTIFY.de.md`. **Noch offen:** eine echte Spotify-App (braucht Premium), getestet wurde gegen einen Spotify-Ersatz.
 
-### M9 Mit der KI sprechen
+### M9 Mit der KI sprechen (gebaut)
 Sprachweg mit Claude, KI-Profil pro Mitglied, Schutzmaßnahmen für Minderjährige.
+
+**Gebaut:** Push-to-talk am Wecker (Kern, Simulator, Board), Server-Kette (Whisper, Llama Guard davor und danach, Claude, optionale Stimme), KI-Profil pro Mitglied, eingestellt von einem Familien-Admin (an/aus, Altersgruppe, Fragen pro Tag, Ruhezeit, Notiz), KI-Hinweis, Gespräche 30 Tage für Eltern sichtbar. Siehe `docs/AI.de.md`. **Noch offen:** ein Lauf mit echten Modellen (braucht den Anthropic-Schlüssel und Workers AI) und das Mikrofon auf dem ersten Board.
 
 ## Später
 - Andere Familien und Freunde kommen dazu, SmartBell als Geburtstagsgeschenk

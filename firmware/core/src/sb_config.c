@@ -203,6 +203,7 @@ bool sb_config_parse(const char *json, sb_config_t *out) {
     }
     parse_theme(cJSON_GetObjectItemCaseSensitive(root, "skin"), &out->theme);
     parse_night(cJSON_GetObjectItemCaseSensitive(root, "night"), out);
+    out->ai_enabled = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(root, "ai"), "enabled"));
     const cJSON *fw = cJSON_GetObjectItemCaseSensitive(root, "firmware");
     const cJSON *fw_version = cJSON_GetObjectItemCaseSensitive(fw, "version");
     const cJSON *fw_url = cJSON_GetObjectItemCaseSensitive(fw, "url");
@@ -262,6 +263,7 @@ bool sb_config_to_json(const sb_config_t *c, char *buf, size_t len) {
     cJSON_AddStringToObject(night, "from", from);
     cJSON_AddStringToObject(night, "to", to);
     cJSON_AddNumberToObject(night, "brightness", c->night.brightness);
+    cJSON_AddBoolToObject(cJSON_AddObjectToObject(root, "ai"), "enabled", c->ai_enabled);
     cJSON *apps = cJSON_AddArrayToObject(root, "apps");
     for (int i = 0; i < c->app_count; i++) {
         cJSON *item = cJSON_CreateObject();

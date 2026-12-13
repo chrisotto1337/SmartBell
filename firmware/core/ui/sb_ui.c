@@ -22,6 +22,7 @@ LV_FONT_DECLARE(sb_font_small)
 #define C_DAWN_LIGHT 0xffd08a
 #define C_SKY 0x8ec5ff
 #define C_INK 0x2b1a00
+#define C_ROSE 0xff7a8a
 
 static struct {
     lv_obj_t *connecting, *pairing, *clock, *ringing;
@@ -32,7 +33,10 @@ static struct {
     lv_obj_t *pattern;
     lv_obj_t *launcher, *launcher_title, *launcher_btns[SB_MAX_APPS], *launcher_labels[SB_MAX_APPS], *launcher_back,
         *launcher_back_label;
+    lv_obj_t *launcher_ai, *launcher_ai_label;
     lv_obj_t *app, *canvas, *app_close, *app_error;
+    lv_obj_t *talk, *talk_title, *talk_note, *talk_mic, *talk_mic_label, *talk_dot, *talk_status, *talk_heard, *talk_text,
+        *talk_back, *talk_back_label;
     lv_layer_t layer;
     lv_color_t breathe_from, breathe_to;
     sb_view_t last;
@@ -175,7 +179,19 @@ static const sb_draw_t DRAWER = {d_begin, d_end, d_clear, d_text, d_circle, d_re
 
 static void on_clock_tap(lv_event_t *e) {
     (void)e;
-    if (sb_core_view()->app_count > 0) sb_core_open_launcher();
+    if (sb_core_view()->app_count > 0 || sb_core_view()->ai) sb_core_open_launcher();
+}
+
+static void on_talk_open(lv_event_t *e) {
+    (void)e;
+    sb_core_open_talk();
+}
+
+/* Push to talk: hold to speak, let go to send. */
+static void on_mic(lv_event_t *e) {
+    const lv_event_code_t code = lv_event_get_code(e);
+    if (code == LV_EVENT_PRESSED) sb_core_talk_press();
+    if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) sb_core_talk_release();
 }
 
 static void on_launch(lv_event_t *e) {
@@ -196,14 +212,19 @@ static void on_app_press(lv_event_t *e) {
 
 static void build_app_screens(lv_obj_t *scr) {
     U.launcher = layer(scr, C_NIGHT);
-    U.launcher_title = text(U.launcher, &sb_font_title, C_PAPER, LV_ALIGN_TOP_MID, 62);
+    U.launcher_title = text(U.launcher, &sb_font_title, C_PAPER, LV_ALIGN_TOP_MID, 40);
+    /* "Ask Claude" on top, then up to four apps; all clear of the back button. */
+    U.launcher_ai = pill(U.launcher, C_DAWN, C_NIGHT, on_talk_open, &U.launcher_ai_label);
+    lv_obj_set_size(U.launcher_ai, 300, 50);
+    lv_obj_set_style_text_font(U.launcher_ai_label, &sb_font_text, 0);
+    lv_obj_align(U.launcher_ai, LV_ALIGN_TOP_MID, 0, 88);
     for (int i = 0; i < SB_MAX_APPS; i++) {
         U.launcher_btns[i] = pill(U.launcher, C_RAISED, C_PAPER, on_launch, &U.launcher_labels[i]);
-        lv_obj_set_size(U.launcher_btns[i], 300, 62);
+        lv_obj_set_size(U.launcher_btns[i], 300, 50);
         lv_obj_set_style_text_font(U.launcher_labels[i], &sb_font_text, 0);
         lv_obj_remove_event_cb(U.launcher_btns[i], on_launch);
         lv_obj_add_event_cb(U.launcher_btns[i], on_launch, LV_EVENT_CLICKED, (void *)(intptr_t)i);
-        lv_obj_align(U.launcher_btns[i], LV_ALIGN_TOP_MID, 0, 120 + i * 74);
+        lv_obj_align(U.launcher_btns[i], LV_ALIGN_TOP_MID, 0, 144 + i * 56);
     }
     U.launcher_back = pill(U.launcher, C_NIGHT, C_MIST, on_back, &U.launcher_back_label);
     lv_obj_set_size(U.launcher_back, 160, 52);
@@ -230,6 +251,41 @@ static void build_app_screens(lv_obj_t *scr) {
     lv_label_set_text(close_label, "\xC3\x97"); /* × */
     lv_obj_align(U.app_close, LV_ALIGN_TOP_MID, 0, 14);
     lv_obj_set_style_bg_opa(U.app_close, LV_OPA_70, 0);
+
+    U.talk = layer(scr, C_NIGHT);
+    U.talk_title = text(U.talk, &sb_font_title, C_PAPER, LV_ALIGN_TOP_MID, 34);
+    lv_label_set_text(U.talk_title, "Claude");
+    U.talk_note = text(U.talk, &sb_font_small, C_MIST, LV_ALIGN_TOP_MID, 74);
+    U.talk_mic = pill(U.talk, C_DAWN, C_NIGHT, on_mic, &U.talk_mic_label);
+    lv_obj_remove_event_cb(U.talk_mic, on_mic);
+    lv_obj_add_event_cb(U.talk_mic, on_mic, LV_EVENT_PRESSED, NULL);
+    lv_obj_add_event_cb(U.talk_mic, on_mic, LV_EVENT_RELEASED, NULL);
+    lv_obj_add_event_cb(U.talk_mic, on_mic, LV_EVENT_PRESS_LOST, NULL);
+    lv_obj_set_size(U.talk_mic, 96, 96);
+    lv_label_set_text(U.talk_mic_label, "\xE2\x80\xA6"); /* … while thinking */
+    lv_obj_align(U.talk_mic, LV_ALIGN_TOP_MID, 0, 108);
+    /* Like a record button: a dot to start, a square while recording. */
+    U.talk_dot = lv_obj_create(U.talk_mic);
+    lv_obj_remove_style_all(U.talk_dot);
+    lv_obj_set_size(U.talk_dot, 34, 34);
+    lv_obj_set_style_bg_color(U.talk_dot, lv_color_hex(C_NIGHT), 0);
+    lv_obj_set_style_bg_opa(U.talk_dot, LV_OPA_COVER, 0);
+    lv_obj_set_clickable(U.talk_dot, false);
+    lv_obj_center(U.talk_dot);
+    U.talk_status = text(U.talk, &sb_font_small, C_PAPER, LV_ALIGN_TOP_MID, 212);
+    wrap(U.talk_status, 360);
+    U.talk_heard = text(U.talk, &sb_font_small, C_MIST, LV_ALIGN_TOP_MID, 244);
+    wrap(U.talk_heard, 380);
+    lv_label_set_long_mode(U.talk_heard, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_height(U.talk_heard, 26);
+    U.talk_text = text(U.talk, &sb_font_small, C_PAPER, LV_ALIGN_TOP_MID, 274);
+    wrap(U.talk_text, 380);
+    lv_obj_set_height(U.talk_text, 110);
+    lv_obj_set_scrollable(U.talk_text, true); /* long answers scroll */
+    U.talk_back = pill(U.talk, C_NIGHT, C_MIST, on_back, &U.talk_back_label);
+    lv_obj_set_size(U.talk_back, 160, 46);
+    lv_obj_set_style_text_font(U.talk_back_label, &sb_font_small, 0);
+    lv_obj_align(U.talk_back, LV_ALIGN_BOTTOM_MID, 0, -30);
 
     sb_core_set_drawer(&DRAWER);
 }
@@ -461,6 +517,18 @@ void sb_ui_render(const sb_view_t *v) {
     show(U.ringing, v->mode == SB_MODE_RINGING);
     show(U.launcher, v->mode == SB_MODE_LAUNCHER);
     show(U.app, v->mode == SB_MODE_APP);
+    show(U.talk, v->mode == SB_MODE_TALK);
+    if (f || v->ai != o->ai) lv_obj_set_hidden(U.launcher_ai, !v->ai);
+    if (f || v->talk != o->talk) {
+        const bool thinking = v->talk == SB_TALK_THINKING;
+        lv_obj_set_hidden(U.talk_mic_label, !thinking);
+        lv_obj_set_hidden(U.talk_dot, thinking);
+        lv_obj_set_style_radius(U.talk_dot, v->talk == SB_TALK_LISTENING ? 6 : LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_style_bg_color(U.talk_mic, lv_color_hex(v->talk == SB_TALK_LISTENING ? C_ROSE : C_DAWN), 0);
+    }
+    set_text(U.talk_status, v->talk_status, o->talk_status, f);
+    set_text(U.talk_heard, v->talk_heard, o->talk_heard, f);
+    set_text(U.talk_text, v->talk_text, o->talk_text, f);
     if (f || v->app_count != o->app_count || memcmp(v->app_names, o->app_names, sizeof(v->app_names)) != 0) {
         for (int i = 0; i < SB_MAX_APPS; i++) {
             lv_obj_set_hidden(U.launcher_btns[i], i >= v->app_count);
@@ -470,6 +538,9 @@ void sb_ui_render(const sb_view_t *v) {
     if (f) {
         lv_label_set_text(U.launcher_title, sb_text(v->locale, SB_TXT_APPS));
         lv_label_set_text(U.launcher_back_label, sb_text(v->locale, SB_TXT_CLOCK));
+        lv_label_set_text(U.launcher_ai_label, sb_text(v->locale, SB_TXT_TALK));
+        lv_label_set_text(U.talk_note, sb_text(v->locale, SB_TXT_TALK_AI_NOTE));
+        lv_label_set_text(U.talk_back_label, sb_text(v->locale, SB_TXT_CLOCK));
     }
     if (f || strcmp(v->app_error, o->app_error) != 0) {
         lv_label_set_text(U.app_error, v->app_error);

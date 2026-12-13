@@ -32,7 +32,7 @@ In a kid session:
 
 ## Project status
 
-Milestones 1 to 5 are built (foundation, simulator and alarm core, skins, script apps, website). Milestones 6 and 7 (firmware for the Waveshare 1.43C, plugins) compile in CI and are covered by host tests, but have not run on a real board yet. See `docs/ROADMAP.md` for what is next.
+All nine milestones are built: foundation, simulator and alarm core, skins, script apps, website, firmware for the Waveshare 1.43C, plugins, Spotify, talking to Claude. The firmware parts (milestones 6, 7 and the board side of 9) compile in CI and are covered by host tests, but have not run on a real board yet. Spotify and Claude were tested against stand-ins, not the real services. See `docs/ROADMAP.md` for what is next.
 
 ## Stack
 
@@ -44,6 +44,7 @@ Milestones 1 to 5 are built (foundation, simulator and alarm core, skins, script
 - `sdk/skin.js`: the skin format (validation, defaults, presets, readability). Shared by server, app and `npm run validate-skin`. Change it together with `firmware/core/src/sb_config.c`.
 - Devices connect over a WebSocket to a Durable Object per device (`server/src/device-object.ts`). Protocol: `docs/ARCHITECTURE.md` section 7. Config JSON must match `sb_config.h` and `server/src/devices.ts`.
 - `plugins/`: signed native plugins (maintainer only), interface in `firmware/core/include/sb_plugin.h`, see `plugins/README.md`. Never put a private signing key into the repository.
+- `server/src/spotify.ts` and `server/src/ai.ts`: Spotify (`docs/SPOTIFY.md`) and talking to Claude (`docs/AI.md`). Tests replace the outside services with `setSpotifyFetch` and `setAiBackends`; never call the real services from tests.
 - Database changes are new files in `server/migrations/`, never edits to old ones.
 
 ## Commands
@@ -58,7 +59,7 @@ Use npm 11 (`npm install -g npm@11`). npm 10 fails on this dependency tree.
 | Firmware core tests (gcc, with sanitizers) | `npm run test:firmware` |
 | Simulator WebAssembly (needs zig) | `npm run sim`, then open `/sim/` |
 | Firmware for the Waveshare 1.43C (needs ESP-IDF 5.4) | see `firmware/boards/waveshare-1.43c/README.md` |
-| Local server + app on http://localhost:8787 | `npm run dev` (needs `server/.dev.vars` with `SETUP_TOKEN=...`) |
+| Local server + app on http://localhost:8787 | `npm run dev` (needs `server/.dev.vars` with `SETUP_TOKEN=...`; runs without Workers AI) |
 | App with hot reload (proxies `/api` to 8787) | `npm run dev -w app` |
 
 Passkeys work on `localhost` in Chrome and Safari. Deploys run only in GitHub Actions on `main` (`server/scripts/deploy.mjs`), see `docs/SETUP.md`.

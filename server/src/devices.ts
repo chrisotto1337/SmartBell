@@ -4,6 +4,7 @@ import { deviceApps } from "./apps";
 import { deviceSkin } from "./skins";
 import { now } from "./util";
 import { devicePlugins, supportsPlugins } from "./plugins";
+import { getProfile } from "./ai";
 
 export interface DeviceRow {
   id: string;
@@ -58,7 +59,7 @@ export async function listAlarms(db: D1Database, deviceId: string): Promise<Alar
 }
 
 /** What the device receives. Must match firmware/core/include/sb_config.h. */
-export async function deviceConfig(db: D1Database, device: DeviceRow) {
+export async function deviceConfig(db: D1Database, device: DeviceRow, aiReady = false) {
   const owner = await getMember(db, device.member_id);
   const alarms = await listAlarms(db, device.id);
   const skin = owner ? await deviceSkin(db, device.skin_id, owner, device.capabilities) : undefined;
@@ -78,6 +79,7 @@ export async function deviceConfig(db: D1Database, device: DeviceRow) {
     })),
     ...(skin ? { skin } : {}),
     night: nightJson(device),
+    ai: { enabled: aiReady && (await getProfile(db, device.member_id)).enabled === 1 },
     apps: apps.map((a) => ({ id: a.id, name: a.name, version: a.version })),
     plugins: (await devicePlugins(db, device.id))
       .filter((p) => supportsPlugins(device.capabilities, p.arch))

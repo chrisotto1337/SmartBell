@@ -64,6 +64,10 @@ Details: `plugins/README.md`.
 
 See `docs/SPOTIFY.md`: a Spotify app with Premium, then the GitHub secrets `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` and `SMARTBELL_TOKEN_KEY`.
 
+## 7. Talking to Claude (optional)
+
+See `docs/AI.md`: the GitHub secret `ANTHROPIC_API_KEY`, and Workers AI permission on the Cloudflare API token. It stays off for every member until a family admin switches it on.
+
 ## Good to know
 
 - **Passkeys belong to the address.** If you later move SmartBell to your own domain, everyone needs a new invitation once. If you want your own domain, it is easiest to set it up before inviting the kids.

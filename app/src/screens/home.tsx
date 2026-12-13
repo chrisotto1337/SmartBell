@@ -58,6 +58,9 @@ export function HomeScreen({ me, onSignedOut }: { me: Me; onSignedOut: () => voi
         <a href="#/spotify" class="link-row">
           <span>{t("spotify.link")}</span>
         </a>
+        <a href={`#/ai/${member.id}`} class="link-row">
+          <span>{t("ai.link")}</span>
+        </a>
       </nav>
 
       <section>

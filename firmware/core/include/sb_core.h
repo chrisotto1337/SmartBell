@@ -22,7 +22,22 @@ typedef enum {
     SB_MODE_RINGING,    /* an alarm is ringing */
     SB_MODE_LAUNCHER,   /* list of installed apps */
     SB_MODE_APP,        /* an app is on screen (or its error) */
+    SB_MODE_TALK,       /* talking to Claude */
 } sb_mode_t;
+
+#define SB_TALK_TEXT_LEN 400
+/** Recording stops by itself after this long. */
+#define SB_VOICE_MAX_MS 10000u
+/** No answer after this long counts as an error. */
+#define SB_VOICE_TIMEOUT_MS 30000u
+
+typedef enum {
+    SB_TALK_READY,     /* waiting for the button */
+    SB_TALK_LISTENING, /* button held, recording */
+    SB_TALK_THINKING,  /* sent, waiting for the answer */
+    SB_TALK_ANSWER,    /* answer on screen (and spoken by the board) */
+    SB_TALK_ERROR,
+} sb_talk_t;
 
 /** Everything the screen shows, as ready-made text. */
 typedef struct {
@@ -47,6 +62,11 @@ typedef struct {
     int battery;                   /* percent, -1 without battery */
     bool charging;
     char status[64];               /* "Akku fast leer", "Offline" or empty */
+    bool ai;                       /* "Ask Claude" is offered in the launcher */
+    sb_talk_t talk;
+    char talk_status[96];          /* what to do or what is happening */
+    char talk_heard[160];          /* what Claude understood */
+    char talk_text[SB_TALK_TEXT_LEN]; /* Claude's answer */
 } sb_view_t;
 
 /** Loads identity and stored alarms. Call once at boot, before anything else. */
@@ -72,6 +92,13 @@ void sb_core_open_launcher(void);
 void sb_core_open_app(int index);
 void sb_core_close_app(void); /* back to the clock */
 void sb_core_app_tap(int x, int y);
+
+/** Talking to Claude: open the screen, hold the button to speak, let go to send. */
+void sb_core_open_talk(void);
+void sb_core_talk_press(void);
+void sb_core_talk_release(void);
+/** The board's answer to sb_hal_voice_stop. ok=false: network or server problem. */
+void sb_core_voice_result(uint32_t id, bool ok, const char *heard, const char *reply);
 /** Runs code straight away without storing it (skin and app editor preview). */
 void sb_core_preview_app(const char *code);
 
