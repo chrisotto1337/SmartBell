@@ -4,6 +4,7 @@
 #include "esp_adc/adc_cali.h"
 #include "esp_adc/adc_cali_scheme.h"
 #include "esp_adc/adc_oneshot.h"
+#include "driver/gpio.h"
 #include "esp_log.h"
 
 static const char *TAG = "battery";
@@ -23,6 +24,8 @@ static void battery_init(void) {
     const adc_cali_curve_fitting_config_t cali_cfg = {
         .unit_id = ADC_UNIT_1, .chan = ADC_CHANNEL_3, .atten = ADC_ATTEN_DB_12, .bitwidth = ADC_BITWIDTH_DEFAULT};
     if (adc_cali_create_scheme_curve_fitting(&cali_cfg, &cali) != ESP_OK) cali = NULL;
+    const gpio_config_t stat = {.pin_bit_mask = 1ULL << PIN_BAT_STAT, .mode = GPIO_MODE_INPUT, .pull_up_en = GPIO_PULLUP_ENABLE};
+    gpio_config(&stat);
     ESP_LOGI(TAG, "battery ADC ready");
 }
 
@@ -48,6 +51,6 @@ bool board_battery(int *percent, bool *charging) {
     if (mv < 2500) return false; /* no battery */
     const int p = (mv - 3300) * 100 / (4150 - 3300);
     *percent = p < 0 ? 0 : p > 100 ? 100 : p;
-    *charging = false; /* the 1.43C has no charge status pin we know of */
+    *charging = gpio_get_level(PIN_BAT_STAT) == 0;
     return true;
 }
