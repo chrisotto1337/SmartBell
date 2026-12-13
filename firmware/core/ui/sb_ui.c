@@ -29,6 +29,7 @@ static struct {
     lv_obj_t *connecting_label;
     lv_obj_t *pair_title, *pair_code, *pair_hint;
     lv_obj_t *seconds, *sun, *owner, *time, *date, *next, *offline;
+    lv_obj_t *batt, *batt_bolt, *batt_body, *batt_fill, *batt_nub, *batt_label;
     lv_obj_t *ring_title, *ring_time, *snooze_btn, *snooze_label, *stop_btn, *stop_label;
     lv_obj_t *pattern;
     lv_obj_t *launcher, *launcher_title, *launcher_btns[SB_MAX_APPS], *launcher_labels[SB_MAX_APPS], *launcher_back,
@@ -353,6 +354,48 @@ void sb_ui_init(void) {
     wrap(U.next, 320);
     U.offline = text(U.clock, &sb_font_small, C_MIST, LV_ALIGN_CENTER, 168);
 
+    /* Battery at the top: bolt while charging, outline with fill, percent. Hidden on boards without one. */
+    U.batt = lv_obj_create(U.clock);
+    lv_obj_remove_style_all(U.batt);
+    lv_obj_set_size(U.batt, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(U.batt, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(U.batt, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(U.batt, 6, 0);
+    lv_obj_align(U.batt, LV_ALIGN_TOP_MID, 0, 56);
+    lv_obj_set_hidden(U.batt, true);
+
+    static const lv_point_precise_t bolt[] = {{7, 0}, {1, 9}, {8, 8}, {2, 17}};
+    U.batt_bolt = lv_line_create(U.batt);
+    lv_line_set_points(U.batt_bolt, bolt, 4);
+    lv_obj_set_style_line_width(U.batt_bolt, 2, 0);
+    lv_obj_set_style_line_rounded(U.batt_bolt, true, 0);
+
+    lv_obj_t *cell = lv_obj_create(U.batt);
+    lv_obj_remove_style_all(cell);
+    lv_obj_set_size(cell, 34, 16);
+    U.batt_body = lv_obj_create(cell);
+    lv_obj_remove_style_all(U.batt_body);
+    lv_obj_set_size(U.batt_body, 31, 16);
+    lv_obj_align(U.batt_body, LV_ALIGN_LEFT_MID, 0, 0);
+    lv_obj_set_style_border_width(U.batt_body, 2, 0);
+    lv_obj_set_style_border_opa(U.batt_body, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(U.batt_body, 4, 0);
+    U.batt_fill = lv_obj_create(U.batt_body);
+    lv_obj_remove_style_all(U.batt_fill);
+    lv_obj_set_size(U.batt_fill, 0, 8);
+    lv_obj_align(U.batt_fill, LV_ALIGN_LEFT_MID, 4, 0);
+    lv_obj_set_style_radius(U.batt_fill, 1, 0);
+    lv_obj_set_style_bg_opa(U.batt_fill, LV_OPA_COVER, 0);
+    U.batt_nub = lv_obj_create(cell);
+    lv_obj_remove_style_all(U.batt_nub);
+    lv_obj_set_size(U.batt_nub, 3, 6);
+    lv_obj_align(U.batt_nub, LV_ALIGN_RIGHT_MID, 0, 0);
+    lv_obj_set_style_radius(U.batt_nub, 1, 0);
+    lv_obj_set_style_bg_opa(U.batt_nub, LV_OPA_COVER, 0);
+
+    U.batt_label = lv_label_create(U.batt);
+    lv_obj_set_style_text_font(U.batt_label, &sb_font_small, 0);
+
     /* Ringing */
     U.ringing = layer(scr, C_DAWN);
     U.breathe_from = lv_color_hex(C_DAWN);
@@ -507,6 +550,24 @@ static void apply_theme(const sb_theme_t *t) {
     draw_pattern(t);
 }
 
+/* Low battery turns red; otherwise the skin's text color, bolt in its accent. */
+static void update_battery(const sb_view_t *v) {
+    lv_obj_set_hidden(U.batt, v->battery < 0);
+    if (v->battery < 0) return;
+    const bool low = v->battery <= SB_BATTERY_LOW && !v->charging;
+    const lv_color_t c = low ? lv_color_hex(C_ROSE) : col(&v->theme, SB_COLOR_TEXT);
+    lv_obj_set_style_border_color(U.batt_body, c, 0);
+    lv_obj_set_style_bg_color(U.batt_fill, c, 0);
+    lv_obj_set_style_bg_color(U.batt_nub, c, 0);
+    lv_obj_set_style_text_color(U.batt_label, c, 0);
+    lv_obj_set_width(U.batt_fill, v->battery * 23 / 100); /* inner width of the outline */
+    lv_obj_set_style_line_color(U.batt_bolt, col(&v->theme, SB_COLOR_ACCENT), 0);
+    lv_obj_set_hidden(U.batt_bolt, !v->charging);
+    char percent[8];
+    lv_snprintf(percent, sizeof(percent), "%d %%", v->battery);
+    lv_label_set_text(U.batt_label, percent);
+}
+
 void sb_ui_render(const sb_view_t *v) {
     const sb_view_t *o = &U.last;
     const bool f = U.first || v->locale != o->locale;
@@ -568,6 +629,7 @@ void sb_ui_render(const sb_view_t *v) {
     set_text(U.offline, v->status, o->status, f);
     const bool theme_changed = U.first || memcmp(&v->theme, &o->theme, sizeof(v->theme)) != 0;
     if (theme_changed) apply_theme(&v->theme);
+    if (theme_changed || v->battery != o->battery || v->charging != o->charging) update_battery(v);
     /* At night the face is calm: no running seconds ring, no pattern. */
     if (theme_changed || v->night != o->night) {
         lv_obj_set_hidden(U.seconds, !v->theme.show_seconds || v->night);

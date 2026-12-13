@@ -2,6 +2,8 @@ import { useEffect, useState } from "preact/hooks";
 import { api, type Device } from "../api";
 import { t } from "../i18n";
 
+const batteryLow = (d: Device) => !!d.battery && d.battery.percent <= 15 && !d.battery.charging;
+
 /** The clocks of one member, with a way to connect another one. */
 export function ClockList({ memberId, nickname, own }: { memberId?: string; nickname: string; own: boolean }) {
   const [devices, setDevices] = useState<Device[] | null>(null);
@@ -27,7 +29,19 @@ export function ClockList({ memberId, nickname, own }: { memberId?: string; nick
                 <span class={d.online ? "dot dot-on" : "dot"} aria-hidden="true" />
                 <span>
                   {d.name}
-                  <span class="quiet block">{d.online ? t("clocks.online") : t("clocks.offline")}</span>
+                  <span class="quiet block">
+                    {d.online ? t("clocks.online") : t("clocks.offline")}
+                    {d.battery && (
+                      <>
+                        {", "}
+                        <span class={batteryLow(d) ? "battery-low" : undefined}>
+                          {t(d.battery.charging ? "device.batteryCharging" : "device.battery", {
+                            percent: String(d.battery.percent),
+                          })}
+                        </span>
+                      </>
+                    )}
+                  </span>
                 </span>
               </span>
             </a>

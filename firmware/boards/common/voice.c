@@ -93,7 +93,7 @@ static void upload(void) {
     size_t len;
     const uint8_t *body = wav(&len);
     char url[260];
-    snprintf(url, sizeof(url), "https://%s/api/device/voice?local=%s&locale=%s&speech=wav16", CONFIG_SMARTBELL_SERVER,
+    snprintf(url, sizeof(url), "https://%s/api/device/voice?local=%s&locale=%s&speech=wav16", net_server(),
              request.local_time, request.locale == SB_LOCALE_EN ? "en" : "de");
     esp_http_client_config_t cfg = {
         .url = url,

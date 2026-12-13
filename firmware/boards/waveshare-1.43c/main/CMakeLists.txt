@@ -2,7 +2,7 @@
 # its touch controller and its battery measurement.
 set(COMMON ${CMAKE_CURRENT_LIST_DIR}/../../common)
 idf_component_register(
-  SRCS ${COMMON}/main.c ${COMMON}/display.c ${COMMON}/audio.c ${COMMON}/net.c ${COMMON}/hal.c ${COMMON}/plugins.c
+  SRCS ${COMMON}/main.c ${COMMON}/display.c ${COMMON}/audio.c ${COMMON}/net.c ${COMMON}/net_settings.c ${COMMON}/hal.c ${COMMON}/plugins.c
        ${COMMON}/voice.c touch.c battery.c
   INCLUDE_DIRS . ${COMMON}
   WHOLE_ARCHIVE

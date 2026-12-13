@@ -29,6 +29,7 @@ IMPORT(js_net_send) void js_net_send(const char *json);
 IMPORT(js_locale) int js_locale(void);
 IMPORT(js_log) void js_log(const char *message);
 IMPORT(js_brightness) void js_brightness(int percent);
+IMPORT(js_battery) int js_battery(void); /* percent, +1000 while charging, -1 without battery */
 IMPORT(js_voice_start) int js_voice_start(void);
 IMPORT(js_voice_stop) void js_voice_stop(uint32_t id, const char *device_id, const char *secret, const char *local_time, int locale);
 IMPORT(js_voice_cancel) void js_voice_cancel(void);
@@ -59,9 +60,11 @@ sb_locale_t sb_hal_default_locale(void) { return js_locale() == 1 ? SB_LOCALE_EN
 void sb_hal_log(const char *message) { js_log(message); }
 void sb_hal_display_brightness(int percent) { js_brightness(percent); }
 bool sb_hal_battery(int *percent, bool *charging) {
-    (void)percent;
-    (void)charging;
-    return false;
+    const int b = js_battery();
+    if (b < 0) return false;
+    *charging = b >= 1000;
+    *percent = b % 1000;
+    return true;
 }
 bool sb_hal_voice_start(void) { return js_voice_start() != 0; }
 void sb_hal_voice_stop(const sb_voice_request_t *r) {
