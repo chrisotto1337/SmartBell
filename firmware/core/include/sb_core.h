@@ -35,6 +35,7 @@ typedef enum {
     SB_WIFI_PROFILE,  /* one profile: connect or delete */
     SB_WIFI_SCAN,     /* networks nearby */
     SB_WIFI_PASSWORD, /* typing the password for a network */
+    SB_WIFI_PHONE,    /* set up with a phone through the clock's own hotspot */
 } sb_wifi_screen_t;
 
 #define SB_TALK_TEXT_LEN 400
@@ -85,6 +86,9 @@ typedef struct {
     sb_wifi_net_t nets[SB_MAX_NETS];
     char wifi_name[SB_WIFI_NAME_LEN]; /* the profile or network on screen */
     char wifi_note[96];               /* a hint or an error */
+    sb_phone_t phone;                 /* hotspot for setting up with a phone */
+    char phone_name[SB_WIFI_NAME_LEN];
+    char phone_code[SB_PHONE_CODE_LEN];
     int day_brightness;               /* 20..100, set on the clock */
     int mem_internal_kb, mem_psram_kb; /* -1 if unknown, filled on the info screen */
 } sb_view_t;
@@ -137,6 +141,9 @@ void sb_core_wifi_forget(void); /* the profile on screen */
 void sb_core_wifi_scan(void);
 void sb_core_wifi_pick(int index); /* a network from the scan */
 void sb_core_wifi_join(const char *password); /* saves the picked network and connects */
+void sb_core_wifi_phone(void); /* opens the hotspot for a phone */
+/** The hotspot closes after this long without success. */
+#define SB_PHONE_MAX_MS (10u * 60u * 1000u)
 /** WPA needs at least this many characters. */
 #define SB_WIFI_PASS_MIN 8
 

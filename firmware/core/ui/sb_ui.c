@@ -54,7 +54,8 @@ static struct {
     /* Wi-Fi: one layer, one panel per step */
     lv_obj_t *wifi, *wifi_title, *wifi_note, *wifi_back, *wifi_back_label;
     lv_obj_t *wl_panel, *wl_list, *wl_rows[SB_MAX_WIFI], *wl_names[SB_MAX_WIFI], *wl_states[SB_MAX_WIFI], *wl_empty,
-        *wl_add, *wl_add_label;
+        *wl_add, *wl_add_label, *wl_phone, *wl_phone_label;
+    lv_obj_t *wh_panel, *wh_qr, *wh_hint, *wh_details, *wh_state;
     lv_obj_t *wp_panel, *wp_state, *wp_use, *wp_use_label, *wp_forget, *wp_forget_label;
     lv_obj_t *ws_panel, *ws_spinner, *ws_list, *ws_rows[SB_MAX_NETS], *ws_names[SB_MAX_NETS], *ws_open[SB_MAX_NETS],
         *ws_none, *ws_again, *ws_again_label;
@@ -233,42 +234,75 @@ static void on_wifi_scan(lv_event_t *e) {
 static void on_wifi_net(lv_event_t *e) {
     sb_core_wifi_pick((int)(intptr_t)lv_event_get_user_data(e));
 }
+static void on_wifi_phone(lv_event_t *e) {
+    (void)e;
+    sb_core_wifi_phone();
+}
 static void on_wifi_join(lv_event_t *e) {
     (void)e;
     sb_core_wifi_join(U.password);
 }
 
-/* Keyboard: German layout, letters, capitals, digits and signs. Labels use only
- * characters the device fonts have, so the special keys are words. */
-#define K_SHIFT_UP "ABC"
-#define K_SHIFT_DOWN "abc"
-#define K_DIGITS "123"
-#define K_DELETE "<-"
-#define K_SPACE " "
-static const char *const KEYS_LOWER[] = {"q", "w", "e", "r", "t", "z", "u", "i", "o", "p", "\n",
-                                         "a", "s", "d", "f", "g", "h", "j", "k", "l", "\n",
-                                         K_SHIFT_UP, "y", "x", "c", "v", "b", "n", "m", K_DELETE, "\n",
-                                         K_DIGITS, "-", K_SPACE, ".", "_", ""};
-static const char *const KEYS_UPPER[] = {"Q", "W", "E", "R", "T", "Z", "U", "I", "O", "P", "\n",
-                                         "A", "S", "D", "F", "G", "H", "J", "K", "L", "\n",
-                                         K_SHIFT_DOWN, "Y", "X", "C", "V", "B", "N", "M", K_DELETE, "\n",
-                                         K_DIGITS, "-", K_SPACE, ".", "_", ""};
-static const char *const KEYS_DIGITS[] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "\n",
-                                          "!", "\"", "#", "$", "%", "&", "/", "(", ")", "=", "\n",
-                                          K_SHIFT_DOWN, "?", "+", "*", ",", ";", ":", "'", K_DELETE, "\n",
-                                          "@", "<", ">", "[", "]", "{", "}", "\\", "|", "~", "^", ""};
+/* Keyboard: five big keys per row, the characters spread over pages. Labels use
+ * only characters the device fonts have. Keys 0..14 type, 15..18 are controls. */
+enum { K_DELETE = 15, K_SHIFT, K_MODE, K_PAGE, K_COUNT };
+enum { KM_LETTERS, KM_DIGITS, KM_SIGNS, KM_COUNT };
+static const char *const PAGES_LOWER[2][15] = {
+    {"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o"},
+    {"p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z", "-", "_", ".", "@"},
+};
+static const char *const PAGES_UPPER[2][15] = {
+    {"A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O"},
+    {"P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "-", "_", ".", "@"},
+};
+static const char *const PAGES_DIGITS[1][15] = {
+    {"1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "!", "?", "#", "$", "%"},
+};
+static const char *const PAGES_SIGNS[2][15] = {
+    {"&", "*", "+", "=", "/", "(", ")", "[", "]", "{", "}", "<", ">", ";", ":"},
+    {",", "\"", "'", "\\", "|", "~", "^", "`", " ", "-", "_", ".", "@", "#", "!"},
+};
+static const int PAGE_COUNT[KM_COUNT] = {2, 1, 2};
+static const char *const MODE_NEXT[KM_COUNT] = {"123", "#+=", "abc"}; /* label: where the key leads */
+static const char *const PAGE_LABEL[2][2] = {{"1/1", ""}, {"1/2", "2/2"}};
 
-static void keys_widths(void) {
-    const char *const *map = lv_buttonmatrix_get_map(U.wk_keys);
-    if (map == KEYS_DIGITS) {
-        lv_buttonmatrix_set_button_width(U.wk_keys, 20, 2); /* abc */
-        lv_buttonmatrix_set_button_width(U.wk_keys, 28, 2); /* delete */
-    } else {
-        lv_buttonmatrix_set_button_width(U.wk_keys, 19, 2); /* shift */
-        lv_buttonmatrix_set_button_width(U.wk_keys, 27, 2); /* delete */
-        lv_buttonmatrix_set_button_width(U.wk_keys, 28, 2); /* digits */
-        lv_buttonmatrix_set_button_width(U.wk_keys, 30, 5); /* space */
+static struct {
+    int mode, page;
+    bool upper;
+    const char *map[K_COUNT + 5]; /* 19 keys, 3 line breaks, the end */
+} K;
+
+static const char *key_char(int i) {
+    switch (K.mode) {
+    case KM_DIGITS: return PAGES_DIGITS[0][i];
+    case KM_SIGNS: return PAGES_SIGNS[K.page][i];
+    default: return K.upper ? PAGES_UPPER[K.page][i] : PAGES_LOWER[K.page][i];
     }
+}
+
+static void keys_build(void) {
+    int n = 0;
+    for (int i = 0; i < 15; i++) {
+        K.map[n++] = key_char(i);
+        if (i % 5 == 4) K.map[n++] = "\n";
+    }
+    K.map[n++] = "<-";
+    K.map[n++] = K.mode == KM_LETTERS ? (K.upper ? "abc" : "ABC") : "";
+    K.map[n++] = MODE_NEXT[K.mode];
+    K.map[n++] = PAGE_LABEL[PAGE_COUNT[K.mode] - 1][K.page];
+    K.map[n] = "";
+    lv_buttonmatrix_set_map(U.wk_keys, K.map);
+    lv_buttonmatrix_clear_button_ctrl(U.wk_keys, K_SHIFT, LV_BUTTONMATRIX_CTRL_HIDDEN);
+    lv_buttonmatrix_clear_button_ctrl(U.wk_keys, K_PAGE, LV_BUTTONMATRIX_CTRL_HIDDEN);
+    if (K.mode != KM_LETTERS) lv_buttonmatrix_set_button_ctrl(U.wk_keys, K_SHIFT, LV_BUTTONMATRIX_CTRL_HIDDEN);
+    if (PAGE_COUNT[K.mode] == 1) lv_buttonmatrix_set_button_ctrl(U.wk_keys, K_PAGE, LV_BUTTONMATRIX_CTRL_HIDDEN);
+}
+
+static void keys_reset(void) {
+    K.mode = KM_LETTERS;
+    K.page = 0;
+    K.upper = false;
+    keys_build();
 }
 
 static void show_password(void) {
@@ -280,23 +314,30 @@ static void show_password(void) {
 static void on_key(lv_event_t *e) {
     (void)e;
     const uint32_t id = lv_buttonmatrix_get_selected_button(U.wk_keys);
-    if (id == LV_BUTTONMATRIX_BUTTON_NONE) return;
-    const char *key = lv_buttonmatrix_get_button_text(U.wk_keys, id);
-    if (!key) return;
+    if (id == LV_BUTTONMATRIX_BUTTON_NONE || id >= K_COUNT) return;
     const size_t len = strlen(U.password);
-    if (strcmp(key, K_SHIFT_UP) == 0) {
-        lv_buttonmatrix_set_map(U.wk_keys, KEYS_UPPER);
-        keys_widths();
-    } else if (strcmp(key, K_SHIFT_DOWN) == 0) {
-        lv_buttonmatrix_set_map(U.wk_keys, KEYS_LOWER);
-        keys_widths();
-    } else if (strcmp(key, K_DIGITS) == 0) {
-        lv_buttonmatrix_set_map(U.wk_keys, KEYS_DIGITS);
-        keys_widths();
-    } else if (strcmp(key, K_DELETE) == 0) {
+    switch (id) {
+    case K_DELETE:
         if (len > 0) U.password[len - 1] = '\0';
-    } else if (len + strlen(key) < sizeof(U.password)) {
-        strcat(U.password, key);
+        break;
+    case K_SHIFT:
+        K.upper = !K.upper;
+        keys_build();
+        break;
+    case K_MODE:
+        K.mode = (K.mode + 1) % KM_COUNT;
+        K.page = 0;
+        keys_build();
+        break;
+    case K_PAGE:
+        K.page = (K.page + 1) % PAGE_COUNT[K.mode];
+        keys_build();
+        break;
+    default: {
+        const char *c = key_char((int)id);
+        if (len + strlen(c) < sizeof(U.password)) strcat(U.password, c);
+        break;
+    }
     }
     show_password();
 }
@@ -362,10 +403,30 @@ static void build_wifi_screens(lv_obj_t *scr) {
     }
     U.wl_empty = text(U.wl_panel, &sb_font_small, C_MIST, LV_ALIGN_TOP_MID, 150);
     wrap(U.wl_empty, 300);
-    U.wl_add = pill(U.wl_panel, C_DAWN, C_NIGHT, on_wifi_scan, &U.wl_add_label);
-    lv_obj_set_size(U.wl_add, 260, 50);
-    lv_obj_set_style_text_font(U.wl_add_label, &sb_font_text, 0);
-    lv_obj_align(U.wl_add, LV_ALIGN_TOP_MID, 0, 330);
+    /* Add a network: type it here, or with a phone through the clock's hotspot. */
+    U.wl_add = pill(U.wl_panel, C_RAISED, C_PAPER, on_wifi_scan, &U.wl_add_label);
+    lv_obj_set_size(U.wl_add, 164, 50);
+    lv_obj_set_style_text_font(U.wl_add_label, &sb_font_small, 0);
+    lv_obj_align(U.wl_add, LV_ALIGN_TOP_MID, -88, 330);
+    U.wl_phone = pill(U.wl_panel, C_DAWN, C_NIGHT, on_wifi_phone, &U.wl_phone_label);
+    lv_obj_set_size(U.wl_phone, 164, 50);
+    lv_obj_set_style_text_font(U.wl_phone_label, &sb_font_small, 0);
+    lv_obj_align(U.wl_phone, LV_ALIGN_TOP_MID, 88, 330);
+
+    /* With a phone: a QR code to join the hotspot, the same as text below. */
+    U.wh_panel = panel(U.wifi);
+    U.wh_qr = lv_qrcode_create(U.wh_panel);
+    lv_qrcode_set_size(U.wh_qr, 168);
+    lv_qrcode_set_dark_color(U.wh_qr, lv_color_hex(C_NIGHT));
+    lv_qrcode_set_light_color(U.wh_qr, lv_color_hex(0xffffff));
+    lv_obj_set_style_border_color(U.wh_qr, lv_color_hex(0xffffff), 0);
+    lv_obj_set_style_border_width(U.wh_qr, 8, 0);
+    lv_obj_align(U.wh_qr, LV_ALIGN_TOP_MID, 0, 80);
+    U.wh_hint = text(U.wh_panel, &sb_font_small, C_PAPER, LV_ALIGN_TOP_MID, 272);
+    U.wh_details = text(U.wh_panel, &sb_font_small, C_MIST, LV_ALIGN_TOP_MID, 300);
+    wrap(U.wh_details, 330);
+    U.wh_state = text(U.wh_panel, &sb_font_text, C_DAWN, LV_ALIGN_CENTER, 0);
+    wrap(U.wh_state, 320);
 
     /* One profile */
     U.wp_panel = panel(U.wifi);
@@ -421,12 +482,11 @@ static void build_wifi_screens(lv_obj_t *scr) {
     lv_obj_set_style_bg_color(U.wk_keys, lv_color_hex(C_RAISED), LV_PART_ITEMS);
     lv_obj_set_style_bg_color(U.wk_keys, lv_color_hex(C_LINE), LV_PART_ITEMS | LV_STATE_PRESSED);
     lv_obj_set_style_text_color(U.wk_keys, lv_color_hex(C_PAPER), LV_PART_ITEMS);
-    lv_obj_set_style_text_font(U.wk_keys, &sb_font_small, LV_PART_ITEMS);
     lv_obj_set_style_radius(U.wk_keys, 8, LV_PART_ITEMS);
     lv_obj_set_style_border_width(U.wk_keys, 0, LV_PART_ITEMS);
     lv_obj_set_style_shadow_width(U.wk_keys, 0, LV_PART_ITEMS);
-    lv_buttonmatrix_set_map(U.wk_keys, KEYS_LOWER);
-    keys_widths();
+    lv_obj_set_style_text_font(U.wk_keys, &sb_font_text, LV_PART_ITEMS);
+    keys_reset();
     lv_obj_add_event_cb(U.wk_keys, on_key, LV_EVENT_VALUE_CHANGED, NULL);
     U.wk_join = pill(U.wk_panel, C_DAWN, C_NIGHT, on_wifi_join, &U.wk_join_label);
     lv_obj_set_size(U.wk_join, 150, 48);
@@ -991,6 +1051,32 @@ static void update_battery(const sb_view_t *v) {
     lv_label_set_text(U.batt_label, percent);
 }
 
+/* The QR code joins the hotspot: WIFI:T:WPA;S:<name>;P:<code>;; (name and code need no escaping). */
+static void render_phone(const sb_view_t *v, const sb_view_t *o, bool entered) {
+    const bool codes = v->phone == SB_PHONE_WAITING || v->phone == SB_PHONE_JOINED;
+    if (entered || strcmp(v->phone_code, o->phone_code) != 0 || strcmp(v->phone_name, o->phone_name) != 0) {
+        char qr[96];
+        lv_snprintf(qr, sizeof(qr), "WIFI:T:WPA;S:%s;P:%s;;", v->phone_name, v->phone_code);
+        if (v->phone_code[0]) lv_qrcode_update(U.wh_qr, qr, (uint32_t)strlen(qr));
+        char details[128];
+        lv_snprintf(details, sizeof(details), sb_text(v->locale, SB_TXT_PHONE_OR), v->phone_name, v->phone_code);
+        lv_label_set_text(U.wh_details, details);
+    }
+    if (entered || v->phone != o->phone || strcmp(v->wifi_name, o->wifi_name) != 0) {
+        lv_obj_set_hidden(U.wh_qr, !codes);
+        lv_obj_set_hidden(U.wh_hint, !codes);
+        lv_obj_set_hidden(U.wh_details, !codes);
+        char state[96] = "";
+        if (v->phone == SB_PHONE_JOINED) lv_snprintf(state, sizeof(state), "%s", sb_text(v->locale, SB_TXT_PHONE_JOINED));
+        if (v->phone == SB_PHONE_SAVED) lv_snprintf(state, sizeof(state), sb_text(v->locale, SB_TXT_PHONE_SAVED), v->wifi_name);
+        if (v->phone == SB_PHONE_FAILED) lv_snprintf(state, sizeof(state), "%s", sb_text(v->locale, SB_TXT_PHONE_FAILED));
+        lv_label_set_text(U.wh_state, state);
+        /* While the phone is connected the code stays visible, the state goes on top of the hint. */
+        lv_obj_align(U.wh_state, LV_ALIGN_TOP_MID, 0, codes ? 268 : 190);
+        lv_obj_set_hidden(U.wh_hint, !codes || v->phone == SB_PHONE_JOINED);
+    }
+}
+
 static const char *wifi_state(const sb_view_t *v, int i) {
     if (i != v->wifi.active) return sb_text(v->locale, SB_TXT_WIFI_NOT_CONNECTED);
     return sb_text(v->locale, v->wifi.link == SB_WIFI_CONNECTED ? SB_TXT_WIFI_CONNECTED : SB_TXT_WIFI_CONNECTING);
@@ -1003,9 +1089,12 @@ static void render_wifi(const sb_view_t *v, const sb_view_t *o, bool f) {
     show(U.wp_panel, w == SB_WIFI_PROFILE);
     show(U.ws_panel, w == SB_WIFI_SCAN);
     show(U.wk_panel, w == SB_WIFI_PASSWORD);
+    show(U.wh_panel, w == SB_WIFI_PHONE);
     if (f || o->mode != SB_MODE_WIFI) {
         lv_label_set_text(U.wl_empty, sb_text(v->locale, SB_TXT_WIFI_EMPTY));
-        lv_label_set_text(U.wl_add_label, sb_text(v->locale, SB_TXT_WIFI_ADD));
+        lv_label_set_text(U.wl_add_label, sb_text(v->locale, SB_TXT_WIFI_HERE));
+        lv_label_set_text(U.wl_phone_label, sb_text(v->locale, SB_TXT_WIFI_WITH_PHONE));
+        lv_label_set_text(U.wh_hint, sb_text(v->locale, SB_TXT_PHONE_SCAN));
         lv_label_set_text(U.wp_use_label, sb_text(v->locale, SB_TXT_WIFI_USE));
         lv_label_set_text(U.wp_forget_label, sb_text(v->locale, SB_TXT_WIFI_FORGET));
         lv_label_set_text(U.ws_none, sb_text(v->locale, SB_TXT_WIFI_NONE_FOUND));
@@ -1014,9 +1103,10 @@ static void render_wifi(const sb_view_t *v, const sb_view_t *o, bool f) {
         lv_label_set_text(U.wifi_back_label, sb_text(v->locale, SB_TXT_WIFI_BACK));
     }
     if (entered) {
-        const char *title = w == SB_WIFI_LIST   ? sb_text(v->locale, SB_TXT_WIFI)
-                            : w == SB_WIFI_SCAN ? sb_text(v->locale, SB_TXT_WIFI_NEARBY)
-                                                : v->wifi_name;
+        const char *title = w == SB_WIFI_LIST    ? sb_text(v->locale, SB_TXT_WIFI)
+                            : w == SB_WIFI_SCAN  ? sb_text(v->locale, SB_TXT_WIFI_NEARBY)
+                            : w == SB_WIFI_PHONE ? sb_text(v->locale, SB_TXT_WIFI_WITH_PHONE)
+                                                 : v->wifi_name;
         lv_label_set_text(U.wifi_title, title);
         /* Back sits at the bottom, or left of "Connect" under the keyboard. */
         lv_obj_align(U.wifi_back, LV_ALIGN_TOP_MID, w == SB_WIFI_PASSWORD ? -81 : 0, w == SB_WIFI_PASSWORD ? 350 : 392);
@@ -1024,8 +1114,7 @@ static void render_wifi(const sb_view_t *v, const sb_view_t *o, bool f) {
         lv_obj_align(U.wifi_note, LV_ALIGN_TOP_MID, 0, w == SB_WIFI_PASSWORD ? 128 : 300);
         if (w == SB_WIFI_PASSWORD) {
             U.password[0] = '\0';
-            lv_buttonmatrix_set_map(U.wk_keys, KEYS_LOWER);
-            keys_widths();
+            keys_reset();
             show_password();
         }
         if (w == SB_WIFI_LIST) lv_obj_scroll_to_y(U.wl_list, 0, LV_ANIM_OFF);
@@ -1042,6 +1131,7 @@ static void render_wifi(const sb_view_t *v, const sb_view_t *o, bool f) {
         }
         lv_obj_set_hidden(U.wl_empty, v->wifi.count > 0);
     }
+    if (w == SB_WIFI_PHONE) render_phone(v, o, entered);
     if (w == SB_WIFI_PROFILE) {
         int i = -1;
         for (int j = 0; j < v->wifi.count; j++) if (strcmp(v->wifi.names[j], v->wifi_name) == 0) i = j;

@@ -62,6 +62,10 @@ static struct {
     char wifi_name[SB_WIFI_NAME_LEN];
     char wifi_note[96];
     bool wifi_report_due;
+    sb_phone_t phone;
+    char phone_name[SB_WIFI_NAME_LEN];
+    char phone_code[SB_PHONE_CODE_LEN];
+    uint64_t phone_since, phone_saved_at;
     char wifi_report[700]; /* last list sent to the server */
 } S;
 
@@ -222,6 +226,44 @@ static void report_wifi(void) {
     snprintf(S.wifi_report, sizeof(S.wifi_report), "%s", json);
     cJSON_free(json);
     S.wifi_report_due = false;
+}
+
+/* The hotspot runs only while its screen is open, at most SB_PHONE_MAX_MS. */
+static void phone_stop(void) {
+    if (S.phone == SB_PHONE_OFF) return;
+    sb_hal_wifi_phone_stop();
+    S.phone = SB_PHONE_OFF;
+}
+
+static void wifi_note(sb_text_id_t id);
+
+static void run_phone(uint64_t now_ms) {
+    if (S.phone == SB_PHONE_OFF) return;
+    if (S.ui != UI_WIFI || S.wifi_screen != SB_WIFI_PHONE) {
+        phone_stop();
+        return;
+    }
+    if (S.phone == SB_PHONE_SAVED) {
+        if (now_ms - S.phone_saved_at > 3000) { /* the phone got its answer; back to the list */
+            phone_stop();
+            S.wifi_screen = SB_WIFI_LIST;
+        }
+        return;
+    }
+    char saved[SB_WIFI_NAME_LEN] = "";
+    const sb_phone_t state = sb_hal_wifi_phone_poll(saved);
+    if (state == SB_PHONE_SAVED) {
+        snprintf(S.wifi_name, sizeof(S.wifi_name), "%s", saved);
+        S.phone_saved_at = now_ms;
+        S.wifi_report_due = true;
+        S.last_touch = now_ms;
+    }
+    S.phone = state == SB_PHONE_OFF ? SB_PHONE_FAILED : state;
+    if (S.phone != SB_PHONE_SAVED && now_ms - S.phone_since > SB_PHONE_MAX_MS) {
+        phone_stop();
+        S.wifi_screen = SB_WIFI_LIST;
+        wifi_note(SB_TXT_PHONE_TIMEOUT);
+    }
 }
 
 /* ---- Incoming messages */
@@ -427,6 +469,9 @@ static void build_view(const sb_time_t *now, bool time_known) {
     v->wifi_screen = S.wifi_screen;
     snprintf(v->wifi_name, sizeof(v->wifi_name), "%s", S.wifi_name);
     snprintf(v->wifi_note, sizeof(v->wifi_note), "%s", S.wifi_note);
+    v->phone = S.phone;
+    snprintf(v->phone_name, sizeof(v->phone_name), "%s", S.phone_name);
+    snprintf(v->phone_code, sizeof(v->phone_code), "%s", S.phone_code);
     if (S.ui == UI_WIFI || S.ui == UI_INFO) {
         sb_hal_wifi_list(&v->wifi);
         v->net_count = S.wifi_screen == SB_WIFI_SCAN ? sb_hal_wifi_scan_results(v->nets, SB_MAX_NETS) : 0;
@@ -572,7 +617,8 @@ static void run_voice(uint64_t now_ms) {
 static void run_apps(uint64_t now_ms) {
     /* Ringing always wins: the app closes so nothing covers the alarm. */
     if (S.ringer.state == SB_RINGER_RINGING && S.ui != UI_CLOCK) sb_core_close_app();
-    if (S.ui != UI_CLOCK && now_ms - S.last_touch > SB_APP_IDLE_MS) sb_core_close_app();
+    const bool phone_busy = S.phone == SB_PHONE_WAITING || S.phone == SB_PHONE_JOINED || S.phone == SB_PHONE_SAVED;
+    if (S.ui != UI_CLOCK && !phone_busy && now_ms - S.last_touch > SB_APP_IDLE_MS) sb_core_close_app();
     if (S.ui == UI_PLUGIN && !sb_plugins_loaded(S.open_plugin) && !S.app_error[0]) {
         plugin_failed();
     }
@@ -611,6 +657,7 @@ void sb_core_tick(void) {
     handle_ring_event(sb_ringer_tick(&S.ringer, S.config.alarms, S.config.alarm_count, &S.now, S.time_known, now_ms));
     run_apps(now_ms);
     maybe_update();
+    run_phone(now_ms);
     report_wifi();
     run_voice(now_ms);
     run_plugins(now_ms);
@@ -834,6 +881,10 @@ void sb_core_wifi_back(void) {
     switch (S.wifi_screen) {
     case SB_WIFI_LIST: sb_core_back_to_menu(); break;
     case SB_WIFI_PASSWORD: wifi_screen(SB_WIFI_SCAN); break;
+    case SB_WIFI_PHONE:
+        phone_stop();
+        wifi_screen(SB_WIFI_LIST);
+        break;
     default: wifi_screen(SB_WIFI_LIST); break;
     }
 }
@@ -886,6 +937,19 @@ void sb_core_wifi_pick(int index) {
         wifi_screen(SB_WIFI_PASSWORD);
     } else {
         sb_core_wifi_join(""); /* an open network needs no password */
+    }
+}
+
+void sb_core_wifi_phone(void) {
+    if (S.ui != UI_WIFI || S.phone != SB_PHONE_OFF) return;
+    wifi_screen(SB_WIFI_PHONE);
+    S.phone_since = sb_hal_millis();
+    S.phone_name[0] = S.phone_code[0] = '\0';
+    if (sb_hal_wifi_phone_start(S.config.locale, S.phone_name, S.phone_code)) {
+        S.phone = SB_PHONE_WAITING;
+    } else {
+        S.phone = SB_PHONE_FAILED;
+        sb_hal_wifi_phone_stop();
     }
 }
 

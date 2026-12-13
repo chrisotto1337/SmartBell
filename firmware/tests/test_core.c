@@ -1242,6 +1242,79 @@ TEST(day_brightness_is_kept_but_alarms_are_bright) {
     CHECK(FAKE.brightness == 30);
 }
 
+TEST(wifi_is_set_up_with_a_phone) {
+    fake_set_time(2026, 12, 7, MON, 10, 0, 0);
+    sb_core_init();
+    sb_core_net_state(true);
+    config_message("");
+    sb_core_open_wifi();
+    sb_core_wifi_phone();
+    sb_core_tick();
+    CHECK(FAKE.phone_on);
+    CHECK(sb_core_view()->wifi_screen == SB_WIFI_PHONE);
+    CHECK(sb_core_view()->phone == SB_PHONE_WAITING);
+    CHECK_STR(sb_core_view()->phone_name, "SmartBell-4F2A");
+    CHECK_STR(sb_core_view()->phone_code, "58391472");
+
+    FAKE.phone_state = SB_PHONE_JOINED;
+    fake_advance_ms(4 * 60000); /* the hotspot keeps the screen open */
+    sb_core_tick();
+    CHECK(sb_core_view()->phone == SB_PHONE_JOINED);
+    CHECK(sb_core_view()->mode == SB_MODE_WIFI);
+
+    /* The board stored the network the phone sent and uses it. */
+    sb_hal_wifi_save("Zuhause", "sonnenblume");
+    sb_hal_wifi_use("Zuhause");
+    snprintf(FAKE.phone_saved, SB_WIFI_NAME_LEN, "Zuhause");
+    FAKE.phone_state = SB_PHONE_SAVED;
+    sb_core_tick();
+    CHECK(sb_core_view()->phone == SB_PHONE_SAVED);
+    CHECK_STR(sb_core_view()->wifi_name, "Zuhause");
+    CHECK(strstr(fake_last_sent(), "\"active\":\"Zuhause\""));
+    CHECK(FAKE.phone_on); /* a moment for the phone to get its answer */
+    fake_advance_ms(3500);
+    sb_core_tick();
+    CHECK(!FAKE.phone_on);
+    CHECK(sb_core_view()->wifi_screen == SB_WIFI_LIST);
+}
+
+TEST(phone_hotspot_closes_when_leaving_on_alarm_and_after_ten_minutes) {
+    fake_set_time(2026, 12, 7, MON, 6, 44, 0);
+    sb_core_init();
+    sb_core_net_state(true);
+    config_message("{\"id\":\"a1\",\"time\":\"06:45\",\"days\":127}");
+    sb_core_open_wifi();
+    sb_core_wifi_phone();
+    sb_core_wifi_back();
+    sb_core_tick();
+    CHECK(!FAKE.phone_on);
+
+    sb_core_wifi_phone();
+    sb_core_tick();
+    CHECK(FAKE.phone_on);
+    fake_advance_ms(61000); /* the alarm wins */
+    sb_core_tick();
+    sb_core_tick();
+    CHECK(FAKE.audio_on);
+    CHECK(!FAKE.phone_on);
+    sb_core_dismiss();
+
+    sb_core_open_wifi();
+    sb_core_wifi_phone();
+    sb_core_tick();
+    fake_advance_ms(SB_PHONE_MAX_MS + 1000);
+    sb_core_tick();
+    CHECK(!FAKE.phone_on);
+    CHECK(sb_core_view()->wifi_screen == SB_WIFI_LIST);
+    CHECK(strstr(sb_core_view()->wifi_note, "10 Minuten") != NULL);
+
+    FAKE.phone_fails = true;
+    sb_core_wifi_phone();
+    sb_core_tick();
+    CHECK(sb_core_view()->phone == SB_PHONE_FAILED);
+    CHECK(!FAKE.phone_on);
+}
+
 int main(void) {
     RUN(minute_key_counts_minutes_across_days);
     RUN(matches_respects_weekdays_and_enabled);
@@ -1294,6 +1367,8 @@ int main(void) {
     RUN(alarm_closes_the_wifi_screens);
     RUN(menu_opens_its_entries_and_they_go_back_to_it);
     RUN(day_brightness_is_kept_but_alarms_are_bright);
+    RUN(wifi_is_set_up_with_a_phone);
+    RUN(phone_hotspot_closes_when_leaving_on_alarm_and_after_ten_minutes);
     printf("\n%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }

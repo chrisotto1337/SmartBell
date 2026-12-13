@@ -168,7 +168,7 @@ A device keeps one WebSocket open to `/api/device/ws?id=<device id>`. The server
 
 Pairing: the owner types the code into the app. Ten wrong codes within 15 minutes block further tries. A parent can pair a clock for their kid.
 
-Wi-Fi: a clock keeps up to 10 profiles and uses the one chosen last, on the clock; it never switches by itself. The board stores them AES-256-GCM encrypted. The key comes from the chip's HMAC unit and a random secret the clock writes once into a free eFuse key block on its first start, so a copy of the flash alone reveals no password. Profiles can be added on the clock (list of networks nearby, on-screen keyboard) or in the app.
+Wi-Fi: a clock keeps up to 10 profiles and uses the one chosen last, on the clock; it never switches by itself. The board stores them AES-256-GCM encrypted. The key comes from the chip's HMAC unit and a random secret the clock writes once into a free eFuse key block on its first start, so a copy of the flash alone reveals no password. Profiles can be added on the clock (list of networks nearby, a keyboard with five big keys per row), with a phone (the clock opens a hotspot protected by a code on the display and a QR code; the phone gets a setup page) or in the app.
 
 The format of `config` is defined in `firmware/core/include/sb_config.h` and `server/src/devices.ts`. Both must change together.
 

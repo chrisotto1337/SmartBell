@@ -1,5 +1,8 @@
 /* CST820 capacitive touch on I2C, read by LVGL as a pointer. */
 #include "board.h"
+#ifndef BOARD_ROTATE_180
+#define BOARD_ROTATE_180 0
+#endif
 #include "board_io.h"
 #include "driver/gpio.h"
 #include "esp_log.h"
@@ -24,8 +27,13 @@ static void read_touch(lv_indev_t *indev, lv_indev_data_t *data) {
     } else {
         data->state = LV_INDEV_STATE_RELEASED;
     }
+#if BOARD_ROTATE_180
+    data->point.x = LCD_WIDTH - 1 - last_x;
+    data->point.y = LCD_HEIGHT - 1 - last_y;
+#else
     data->point.x = last_x;
     data->point.y = last_y;
+#endif
 }
 
 void touch_init(void) {

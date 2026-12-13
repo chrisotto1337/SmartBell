@@ -46,7 +46,7 @@ esptool.py -p <port> read_flash 0 ALL werks-backup.bin
 
 ## Was beim ersten Start zu prüfen ist
 
-- Ohne WLAN zeigt der Wecker „Verbinde …“ mit einem Knopf **WLAN**: Netz auswählen, Passwort auf der Tastatur tippen. Später: auf die Uhrzeit tippen, dann **WLAN**. Bis zu 10 Netze; der Wecker nimmt das dort gewählte.
+- Ohne WLAN zeigt der Wecker „Verbinde …“ mit einem Knopf **WLAN**. **Mit Handy** zeigt einen QR-Code: mit der Handy-Kamera scannen, verbinden und auf der Seite, die sich öffnet, das Netz wählen. **Hier tippen** nimmt die Tastatur am Wecker. Später: auf die Uhrzeit tippen, dann **WLAN**. Bis zu 10 Netze; der Wecker nimmt das dort gewählte.
 - Beim ersten Start schreibt der Wecker ein zufälliges Geheimnis in einen freien eFuse-Schlüsselplatz (einmalig, dauerhaft; im Protokoll steht `wrote the Wi-Fi key into eFuse`). Damit sind die WLAN-Passwörter verschlüsselt. Aufspielen per USB und die Werksfirmware gehen weiter.
 - Der serielle Monitor zeigt `CST9217 touch ready` und `AXP2101 ready`. Reagiert der Touch gespiegelt, in `touch.c` die Achsen umdrehen.
 - Ohne ausgerollten Server zeigt der Wecker die Uhrzeit und bleibt offline. Koppeln und Weckzeiten aus der App brauchen den Server (`docs/SETUP.de.md`), danach dessen Adresse in den SmartBell-Einstellungen.

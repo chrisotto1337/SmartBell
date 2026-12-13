@@ -9,6 +9,8 @@
 #define LCD_HEIGHT 466
 #define LCD_X_GAP 6 /* CO5300 466 px panels start at column 6 */
 #define LCD_Y_GAP 0
+/* The panel sits upside down in this board's case: everything is turned by 180 degrees. */
+#define BOARD_ROTATE_180 1
 
 #define PIN_LCD_CS 15
 #define PIN_LCD_CLK 14
