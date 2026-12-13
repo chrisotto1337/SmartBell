@@ -33,6 +33,12 @@ void audio_pcm_cancel(void);
 /* Hands finished voice answers to the core, from the main loop. */
 void voice_poll(void);
 
+/** Wi-Fi name, password and server host: from the build if set there, else as stored on the clock. */
+void net_settings_load(void);
+const char *net_wifi_ssid(void);
+const char *net_wifi_password(void);
+const char *net_server(void);
+
 /** Wi-Fi, time and the WebSocket to the server. Messages are queued for the main loop. */
 void net_init(const char *device_id);
 void net_send(const char *json);

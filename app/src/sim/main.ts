@@ -153,6 +153,12 @@ const env = {
     if (socket?.readyState === WebSocket.OPEN) socket.send(readString(ptr));
   },
   js_locale: () => (de ? 0 : 1),
+  // ?battery=72 or ?battery=72&charging shows a battery; without the parameter the simulator has none.
+  js_battery: () => {
+    const b = params.get("battery");
+    if (b === null) return -1;
+    return Math.max(0, Math.min(100, Number(b) || 0)) + (params.has("charging") ? 1000 : 0);
+  },
   // A screen at 15 percent is still readable on an AMOLED in the dark; on a monitor
   // it would be black, so the simulator dims less. The preview always stays bright.
   js_brightness: (percent: number) => {

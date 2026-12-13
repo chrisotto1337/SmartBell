@@ -80,6 +80,7 @@ static void on_wifi(void *arg, esp_event_base_t base, int32_t id, void *data) {
 }
 
 void net_init(const char *device_id) {
+    net_settings_load();
     queue = xQueueCreate(16, sizeof(net_event_t));
     rx_buf = heap_caps_malloc(RX_MAX, MALLOC_CAP_SPIRAM);
 
@@ -94,8 +95,8 @@ void net_init(const char *device_id) {
     ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_wifi, NULL));
     ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_wifi, NULL));
     wifi_config_t wifi = {0};
-    strncpy((char *)wifi.sta.ssid, CONFIG_SMARTBELL_WIFI_SSID, sizeof(wifi.sta.ssid) - 1);
-    strncpy((char *)wifi.sta.password, CONFIG_SMARTBELL_WIFI_PASSWORD, sizeof(wifi.sta.password) - 1);
+    strncpy((char *)wifi.sta.ssid, net_wifi_ssid(), sizeof(wifi.sta.ssid) - 1);
+    strncpy((char *)wifi.sta.password, net_wifi_password(), sizeof(wifi.sta.password) - 1);
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &wifi));
 
@@ -103,7 +104,7 @@ void net_init(const char *device_id) {
     esp_netif_sntp_init(&sntp);
 
     static char uri[200];
-    snprintf(uri, sizeof(uri), "wss://%s/api/device/ws?id=%s", CONFIG_SMARTBELL_SERVER, device_id);
+    snprintf(uri, sizeof(uri), "wss://%s/api/device/ws?id=%s", net_server(), device_id);
     const esp_websocket_client_config_t cfg = {
         .uri = uri,
         .crt_bundle_attach = esp_crt_bundle_attach,

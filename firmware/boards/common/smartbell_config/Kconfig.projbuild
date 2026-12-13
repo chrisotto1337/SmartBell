@@ -5,6 +5,7 @@ config SMARTBELL_WIFI_SSID
     default ""
     help
         Put Wi-Fi credentials into sdkconfig (not committed), never into the repository.
+        The clock stores them; a build with an empty name keeps the stored ones.
 
 config SMARTBELL_WIFI_PASSWORD
     string "Wi-Fi password"
@@ -12,7 +13,9 @@ config SMARTBELL_WIFI_PASSWORD
 
 config SMARTBELL_SERVER
     string "Server host, for example smartbell.example.workers.dev"
-    default "smartbell.example.workers.dev"
+    default ""
+    help
+        Empty keeps the address stored on the clock, so release builds for updates over Wi-Fi need none.
 
 config SMARTBELL_TZ
     string "Time zone (POSIX TZ string)"
