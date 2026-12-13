@@ -91,6 +91,11 @@ bool sb_hal_plugin_load(const sb_plugin_ref_t *ref, const sb_plugin_api_t *api, 
     return false;
 }
 void sb_hal_plugin_unload(const char *name) { (void)name; FAKE.plugin_unloads++; }
+bool sb_hal_memory(int *internal_kb, int *psram_kb) {
+    *internal_kb = 120;
+    *psram_kb = 7900;
+    return true;
+}
 static int wifi_find(const char *name) {
     for (int i = 0; i < FAKE.wifi.count; i++) if (strcmp(FAKE.wifi.names[i], name) == 0) return i;
     return -1;

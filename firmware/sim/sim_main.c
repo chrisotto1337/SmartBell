@@ -59,6 +59,12 @@ void sb_hal_net_send(const char *json) { js_net_send(json); }
 sb_locale_t sb_hal_default_locale(void) { return js_locale() == 1 ? SB_LOCALE_EN : SB_LOCALE_DE; }
 void sb_hal_log(const char *message) { js_log(message); }
 void sb_hal_display_brightness(int percent) { js_brightness(percent); }
+bool sb_hal_memory(int *internal_kb, int *psram_kb) {
+    (void)internal_kb;
+    (void)psram_kb;
+    return false; /* the browser does not say */
+}
+
 bool sb_hal_battery(int *percent, bool *charging) {
     const int b = js_battery();
     if (b < 0) return false;

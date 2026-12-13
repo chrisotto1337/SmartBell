@@ -7,6 +7,7 @@
 #include "board_io.h"
 #include "esp_crt_bundle.h"
 #include "esp_https_ota.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_random.h"
 #include "esp_system.h"
@@ -129,4 +130,10 @@ void sb_hal_ota_start(const char *url) {
 
 void ota_start(const char *url) {
     sb_hal_ota_start(url);
+}
+
+bool sb_hal_memory(int *internal_kb, int *psram_kb) {
+    *internal_kb = (int)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024);
+    *psram_kb = (int)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024);
+    return true;
 }

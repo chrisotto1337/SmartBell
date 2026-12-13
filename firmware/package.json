@@ -9,6 +9,7 @@
   },
   "devDependencies": {
     "@fontsource/lexend": "^5.3.0",
+    "lucide-static": "^1.91.0",
     "lv_font_conv": "^1.5.3"
   }
 }

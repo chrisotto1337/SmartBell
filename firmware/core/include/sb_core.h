@@ -25,6 +25,9 @@ typedef enum {
     SB_MODE_APP,        /* an app is on screen (or its error) */
     SB_MODE_TALK,       /* talking to Claude */
     SB_MODE_WIFI,       /* Wi-Fi profiles */
+    SB_MODE_APPS,       /* list of apps, from the menu */
+    SB_MODE_BRIGHTNESS, /* brightness by day */
+    SB_MODE_INFO,       /* version, battery, Wi-Fi, memory */
 } sb_mode_t;
 
 typedef enum {
@@ -82,6 +85,8 @@ typedef struct {
     sb_wifi_net_t nets[SB_MAX_NETS];
     char wifi_name[SB_WIFI_NAME_LEN]; /* the profile or network on screen */
     char wifi_note[96];               /* a hint or an error */
+    int day_brightness;               /* 20..100, set on the clock */
+    int mem_internal_kb, mem_psram_kb; /* -1 if unknown, filled on the info screen */
 } sb_view_t;
 
 /** Loads identity and stored alarms. Call once at boot, before anything else. */
@@ -114,6 +119,15 @@ void sb_core_talk_press(void);
 void sb_core_talk_release(void);
 /** The board's answer to sb_hal_voice_stop. ok=false: network or server problem. */
 void sb_core_voice_result(uint32_t id, bool ok, const char *heard, const char *reply);
+/** The menu: a circle of entries around the time. Each submenu goes back to it. */
+void sb_core_open_apps(void);
+void sb_core_open_brightness(void);
+void sb_core_open_info(void);
+void sb_core_back_to_menu(void);
+/** Brightness by day, kept on the clock. Night mode and ringing keep their own. */
+void sb_core_set_day_brightness(int percent);
+#define SB_DAY_BRIGHTNESS_MIN 20
+
 /** Wi-Fi: profiles, networks nearby and the password, all on the clock. */
 void sb_core_open_wifi(void);
 void sb_core_wifi_back(void);

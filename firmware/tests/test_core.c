@@ -1124,9 +1124,9 @@ TEST(wifi_is_set_up_on_the_clock) {
     CHECK(FAKE.wifi.count == 1);
     CHECK(strstr(fake_last_sent(), "\"profiles\":[\"Zuhause\"]"));
 
-    sb_core_wifi_back();
+    sb_core_wifi_back(); /* back to the menu it came from */
     sb_core_tick();
-    CHECK(sb_core_view()->mode == SB_MODE_CLOCK);
+    CHECK(sb_core_view()->mode == SB_MODE_LAUNCHER);
 }
 
 TEST(wifi_works_before_pairing_and_reports_only_when_paired) {
@@ -1172,6 +1172,74 @@ TEST(alarm_closes_the_wifi_screens) {
     sb_core_dismiss();
     sb_core_tick();
     CHECK(sb_core_view()->mode == SB_MODE_CLOCK);
+}
+
+/* ---- Menu, brightness, info */
+
+TEST(menu_opens_its_entries_and_they_go_back_to_it) {
+    fake_set_time(2026, 12, 7, MON, 10, 0, 0);
+    sb_core_init();
+    sb_core_net_state(true);
+    config_message("");
+    sb_core_open_launcher();
+    sb_core_tick();
+    CHECK(sb_core_view()->mode == SB_MODE_LAUNCHER);
+    sb_core_open_apps();
+    sb_core_tick();
+    CHECK(sb_core_view()->mode == SB_MODE_APPS);
+    sb_core_back_to_menu();
+    sb_core_open_brightness();
+    sb_core_tick();
+    CHECK(sb_core_view()->mode == SB_MODE_BRIGHTNESS);
+    sb_core_back_to_menu();
+    sb_core_open_info();
+    sb_core_tick();
+    CHECK(sb_core_view()->mode == SB_MODE_INFO);
+    CHECK(sb_core_view()->mem_internal_kb == 120 && sb_core_view()->mem_psram_kb == 7900);
+    sb_core_back_to_menu();
+    sb_core_tick();
+    CHECK(sb_core_view()->mode == SB_MODE_LAUNCHER);
+    CHECK(sb_core_view()->mem_internal_kb == -1);
+    sb_core_close_app();
+    sb_core_tick();
+    CHECK(sb_core_view()->mode == SB_MODE_CLOCK);
+
+    /* Left alone, the menu closes by itself. */
+    sb_core_open_launcher();
+    sb_core_open_info();
+    fake_advance_ms(SB_APP_IDLE_MS + 1000);
+    sb_core_tick();
+    CHECK(sb_core_view()->mode == SB_MODE_CLOCK);
+}
+
+TEST(day_brightness_is_kept_but_alarms_are_bright) {
+    fake_set_time(2026, 12, 7, MON, 6, 44, 0);
+    sb_core_init();
+    sb_core_net_state(true);
+    config_message("{\"id\":\"a1\",\"time\":\"06:45\",\"days\":127}");
+    sb_core_tick();
+    CHECK(FAKE.brightness == 100);
+    sb_core_open_launcher();
+    sb_core_open_brightness();
+    sb_core_set_day_brightness(40);
+    CHECK(FAKE.brightness == 40); /* right away */
+    sb_core_tick();
+    CHECK(sb_core_view()->day_brightness == 40);
+    sb_core_set_day_brightness(5);
+    CHECK(sb_core_view()->day_brightness == SB_DAY_BRIGHTNESS_MIN || FAKE.brightness == SB_DAY_BRIGHTNESS_MIN);
+    sb_core_set_day_brightness(250);
+    sb_core_set_day_brightness(30);
+
+    sb_core_init(); /* survives a restart */
+    sb_core_tick();
+    CHECK(FAKE.brightness == 30);
+    fake_advance_ms(61000);
+    sb_core_tick();
+    CHECK(FAKE.audio_on);
+    CHECK(FAKE.brightness == 100);
+    sb_core_dismiss();
+    sb_core_tick();
+    CHECK(FAKE.brightness == 30);
 }
 
 int main(void) {
@@ -1224,6 +1292,8 @@ int main(void) {
     RUN(wifi_is_set_up_on_the_clock);
     RUN(wifi_works_before_pairing_and_reports_only_when_paired);
     RUN(alarm_closes_the_wifi_screens);
+    RUN(menu_opens_its_entries_and_they_go_back_to_it);
+    RUN(day_brightness_is_kept_but_alarms_are_bright);
     printf("\n%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }

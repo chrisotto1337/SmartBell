@@ -1,3 +1,4 @@
+#include "sb_icons.h"
 #include "sb_ui.h"
 
 #include <string.h>
@@ -7,6 +8,8 @@
 
 LV_FONT_DECLARE(sb_font_time)
 LV_FONT_DECLARE(sb_font_time_bold)
+LV_FONT_DECLARE(sb_font_time_menu)
+LV_FONT_DECLARE(sb_font_icons)
 LV_FONT_DECLARE(sb_font_code)
 LV_FONT_DECLARE(sb_font_title)
 LV_FONT_DECLARE(sb_font_text)
@@ -32,13 +35,22 @@ static struct {
     lv_obj_t *batt, *batt_bolt, *batt_body, *batt_fill, *batt_nub, *batt_label;
     lv_obj_t *ring_title, *ring_time, *snooze_btn, *snooze_label, *stop_btn, *stop_label;
     lv_obj_t *pattern;
-    lv_obj_t *launcher, *launcher_title, *launcher_btns[SB_MAX_APPS], *launcher_labels[SB_MAX_APPS], *launcher_back,
-        *launcher_back_label;
-    lv_obj_t *launcher_ai, *launcher_ai_label;
+    /* The menu: entries in a circle around the time */
+    lv_obj_t *launcher, *menu_center, *menu_time, *menu_hint;
+    lv_obj_t *menu_items[5], *menu_dots[5], *menu_labels[5];
+    int menu_ai; /* -1 until laid out, then whether Claude is in the circle */
+    /* Apps, from the menu */
+    lv_obj_t *apps, *apps_title, *apps_empty, *apps_back, *apps_back_label;
+    lv_obj_t *launcher_btns[SB_MAX_APPS], *launcher_labels[SB_MAX_APPS];
+    /* Brightness */
+    lv_obj_t *bright, *bright_title, *bright_arc, *bright_icon, *bright_value, *bright_note, *bright_back,
+        *bright_back_label, *bright_minus, *bright_plus;
+    /* Info */
+    lv_obj_t *info, *info_title, *info_keys[5], *info_values[5], *info_back, *info_back_label;
     lv_obj_t *app, *canvas, *app_close, *app_error;
     lv_obj_t *talk, *talk_title, *talk_note, *talk_mic, *talk_mic_label, *talk_dot, *talk_status, *talk_heard, *talk_text,
         *talk_back, *talk_back_label;
-    lv_obj_t *launcher_wifi, *launcher_wifi_label, *connecting_wifi, *connecting_wifi_label;
+    lv_obj_t *connecting_wifi, *connecting_wifi_label;
     /* Wi-Fi: one layer, one panel per step */
     lv_obj_t *wifi, *wifi_title, *wifi_note, *wifi_back, *wifi_back_label;
     lv_obj_t *wl_panel, *wl_list, *wl_rows[SB_MAX_WIFI], *wl_names[SB_MAX_WIFI], *wl_states[SB_MAX_WIFI], *wl_empty,
@@ -428,11 +440,6 @@ static void build_wifi_screens(lv_obj_t *scr) {
     lv_obj_set_style_text_font(U.wifi_back_label, &sb_font_small, 0);
 }
 
-static void on_talk_open(lv_event_t *e) {
-    (void)e;
-    sb_core_open_talk();
-}
-
 /* Push to talk: hold to speak, let go to send. */
 static void on_mic(lv_event_t *e) {
     const lv_event_code_t code = lv_event_get_code(e);
@@ -456,31 +463,191 @@ static void on_app_press(lv_event_t *e) {
     sb_core_app_tap(p.x, p.y);
 }
 
-static void build_app_screens(lv_obj_t *scr) {
+/* ---- The menu */
+
+enum { M_APPS, M_TALK, M_WIFI, M_BRIGHTNESS, M_INFO, M_COUNT };
+
+static const struct {
+    const char *icon;
+    uint32_t color;
+} MENU[M_COUNT] = {
+    [M_APPS] = {SB_ICON_APPS, 0xe0773d},
+    [M_TALK] = {SB_ICON_TALK, 0x7a68e0},
+    [M_WIFI] = {SB_ICON_WIFI, 0x2f86d8},
+    [M_BRIGHTNESS] = {SB_ICON_BRIGHTNESS, 0xc98a12},
+    [M_INFO] = {SB_ICON_INFO, 0x2f9c7f},
+};
+
+static void on_menu(lv_event_t *e) {
+    switch ((int)(intptr_t)lv_event_get_user_data(e)) {
+    case M_APPS: sb_core_open_apps(); break;
+    case M_TALK: sb_core_open_talk(); break;
+    case M_WIFI: sb_core_open_wifi(); break;
+    case M_BRIGHTNESS: sb_core_open_brightness(); break;
+    case M_INFO: sb_core_open_info(); break;
+    default: break;
+    }
+}
+
+static void on_menu_back(lv_event_t *e) {
+    (void)e;
+    sb_core_back_to_menu();
+}
+
+/* Places the entries evenly on a circle, the first at the top. */
+static void layout_menu(bool ai) {
+    int n = 0;
+    for (int i = 0; i < M_COUNT; i++) n += (i != M_TALK || ai);
+    int k = 0;
+    for (int i = 0; i < M_COUNT; i++) {
+        const bool on = i != M_TALK || ai;
+        lv_obj_set_hidden(U.menu_items[i], !on);
+        if (!on) continue;
+        const int32_t angle = -900 + k * 3600 / n; /* tenths of a degree */
+        const int32_t r = 148;
+        const int32_t x = r * lv_trigo_cos((int16_t)(angle / 10)) / LV_TRIGO_SIN_MAX;
+        const int32_t y = r * lv_trigo_sin((int16_t)(angle / 10)) / LV_TRIGO_SIN_MAX;
+        lv_obj_align(U.menu_items[i], LV_ALIGN_CENTER, x, y + 14); /* + half the label below the dot */
+        k++;
+    }
+}
+
+static lv_obj_t *back_pill(lv_obj_t *parent, lv_event_cb_t cb, lv_obj_t **label) {
+    lv_obj_t *b = pill(parent, C_NIGHT, C_MIST, cb, label);
+    lv_obj_set_size(b, 160, 50);
+    lv_obj_set_style_bg_opa(b, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_text_font(*label, &sb_font_small, 0);
+    lv_obj_align(b, LV_ALIGN_BOTTOM_MID, 0, -30);
+    return b;
+}
+
+static void on_bright_arc(lv_event_t *e) {
+    sb_core_set_day_brightness((int)lv_arc_get_value(lv_event_get_target_obj(e)));
+}
+static void on_bright_step(lv_event_t *e) {
+    sb_core_set_day_brightness(sb_core_view()->day_brightness + (int)(intptr_t)lv_event_get_user_data(e));
+}
+
+static lv_obj_t *round_button(lv_obj_t *parent, const char *icon, int step) {
+    lv_obj_t *b = lv_button_create(parent);
+    lv_obj_remove_style_all(b);
+    lv_obj_set_size(b, 64, 64);
+    lv_obj_set_style_radius(b, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(b, lv_color_hex(C_RAISED), 0);
+    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+    lv_obj_set_style_transform_scale(b, 230, LV_STATE_PRESSED);
+    lv_obj_set_style_transform_pivot_x(b, 32, 0);
+    lv_obj_set_style_transform_pivot_y(b, 32, 0);
+    lv_obj_add_event_cb(b, on_bright_step, LV_EVENT_CLICKED, (void *)(intptr_t)step);
+    lv_obj_t *l = lv_label_create(b);
+    lv_obj_set_style_text_font(l, &sb_font_icons, 0);
+    lv_obj_set_style_text_color(l, lv_color_hex(C_PAPER), 0);
+    lv_obj_set_style_transform_scale(l, 180, 0);
+    lv_label_set_text(l, icon);
+    lv_obj_center(l);
+    return b;
+}
+
+static void build_menu(lv_obj_t *scr) {
     U.launcher = layer(scr, C_NIGHT);
-    U.launcher_title = text(U.launcher, &sb_font_title, C_PAPER, LV_ALIGN_TOP_MID, 40);
-    /* "Ask Claude" on top, then up to four apps; all clear of the back button. */
-    U.launcher_ai = pill(U.launcher, C_DAWN, C_NIGHT, on_talk_open, &U.launcher_ai_label);
-    lv_obj_set_size(U.launcher_ai, 300, 50);
-    lv_obj_set_style_text_font(U.launcher_ai_label, &sb_font_text, 0);
-    lv_obj_align(U.launcher_ai, LV_ALIGN_TOP_MID, 0, 88);
+    U.menu_ai = -1;
+    /* The time in the middle; a tap there goes back to the clock. */
+    U.menu_center = lv_button_create(U.launcher);
+    lv_obj_remove_style_all(U.menu_center);
+    lv_obj_set_size(U.menu_center, 176, 176);
+    lv_obj_set_style_radius(U.menu_center, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(U.menu_center, lv_color_hex(C_RAISED), LV_STATE_PRESSED);
+    lv_obj_set_style_bg_opa(U.menu_center, LV_OPA_50, LV_STATE_PRESSED);
+    lv_obj_center(U.menu_center);
+    lv_obj_add_event_cb(U.menu_center, on_back, LV_EVENT_CLICKED, NULL);
+    U.menu_time = text(U.menu_center, &sb_font_time_menu, C_PAPER, LV_ALIGN_CENTER, -10);
+    U.menu_hint = text(U.menu_center, &sb_font_small, C_MIST, LV_ALIGN_CENTER, 40);
+
+    for (int i = 0; i < M_COUNT; i++) {
+        lv_obj_t *item = lv_button_create(U.launcher);
+        lv_obj_remove_style_all(item);
+        lv_obj_set_size(item, 128, 116);
+        lv_obj_set_style_transform_scale(item, 232, LV_STATE_PRESSED);
+        lv_obj_set_style_transform_pivot_x(item, 64, 0);
+        lv_obj_set_style_transform_pivot_y(item, 42, 0);
+        lv_obj_add_event_cb(item, on_menu, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+        lv_obj_t *dot = lv_obj_create(item);
+        lv_obj_remove_style_all(dot);
+        lv_obj_set_size(dot, 84, 84);
+        lv_obj_align(dot, LV_ALIGN_TOP_MID, 0, 0);
+        lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_style_bg_color(dot, lv_color_hex(MENU[i].color), 0);
+        lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
+        lv_obj_set_clickable(dot, false);
+        lv_obj_t *icon = lv_label_create(dot);
+        lv_obj_set_style_text_font(icon, &sb_font_icons, 0);
+        lv_obj_set_style_text_color(icon, lv_color_hex(0xffffff), 0);
+        lv_label_set_text(icon, MENU[i].icon);
+        lv_obj_center(icon);
+        lv_obj_t *label = text(item, &sb_font_small, C_PAPER, LV_ALIGN_BOTTOM_MID, 0);
+        U.menu_items[i] = item;
+        U.menu_dots[i] = dot;
+        U.menu_labels[i] = label;
+    }
+
+    /* Apps */
+    U.apps = layer(scr, C_NIGHT);
+    U.apps_title = text(U.apps, &sb_font_title, C_PAPER, LV_ALIGN_TOP_MID, 40);
     for (int i = 0; i < SB_MAX_APPS; i++) {
-        U.launcher_btns[i] = pill(U.launcher, C_RAISED, C_PAPER, on_launch, &U.launcher_labels[i]);
-        lv_obj_set_size(U.launcher_btns[i], 300, 50);
+        U.launcher_btns[i] = pill(U.apps, C_RAISED, C_PAPER, on_launch, &U.launcher_labels[i]);
+        lv_obj_set_size(U.launcher_btns[i], 300, 54);
         lv_obj_set_style_text_font(U.launcher_labels[i], &sb_font_text, 0);
         lv_obj_remove_event_cb(U.launcher_btns[i], on_launch);
         lv_obj_add_event_cb(U.launcher_btns[i], on_launch, LV_EVENT_CLICKED, (void *)(intptr_t)i);
-        lv_obj_align(U.launcher_btns[i], LV_ALIGN_TOP_MID, 0, 144 + i * 56);
+        lv_obj_align(U.launcher_btns[i], LV_ALIGN_TOP_MID, 0, 100 + i * 64);
     }
-    U.launcher_back = pill(U.launcher, C_NIGHT, C_MIST, on_back, &U.launcher_back_label);
-    lv_obj_set_size(U.launcher_back, 140, 52);
-    lv_obj_set_style_text_font(U.launcher_back_label, &sb_font_small, 0);
-    lv_obj_align(U.launcher_back, LV_ALIGN_BOTTOM_MID, -76, -40);
-    U.launcher_wifi = pill(U.launcher, C_RAISED, C_PAPER, on_wifi_open, &U.launcher_wifi_label);
-    lv_obj_set_size(U.launcher_wifi, 140, 52);
-    lv_obj_set_style_text_font(U.launcher_wifi_label, &sb_font_small, 0);
-    lv_obj_align(U.launcher_wifi, LV_ALIGN_BOTTOM_MID, 76, -40);
+    U.apps_empty = text(U.apps, &sb_font_text, C_MIST, LV_ALIGN_CENTER, -10);
+    wrap(U.apps_empty, 300);
+    U.apps_back = back_pill(U.apps, on_menu_back, &U.apps_back_label);
 
+    /* Brightness: a ring to drag, minus and plus for small steps */
+    U.bright = layer(scr, C_NIGHT);
+    U.bright_title = text(U.bright, &sb_font_title, C_PAPER, LV_ALIGN_TOP_MID, 40);
+    U.bright_arc = lv_arc_create(U.bright);
+    lv_obj_set_size(U.bright_arc, 300, 300);
+    lv_obj_center(U.bright_arc);
+    lv_arc_set_bg_angles(U.bright_arc, 135, 45);
+    lv_arc_set_range(U.bright_arc, SB_DAY_BRIGHTNESS_MIN, 100);
+    lv_obj_set_style_arc_width(U.bright_arc, 18, LV_PART_MAIN);
+    lv_obj_set_style_arc_width(U.bright_arc, 18, LV_PART_INDICATOR);
+    lv_obj_set_style_arc_color(U.bright_arc, lv_color_hex(C_LINE), LV_PART_MAIN);
+    lv_obj_set_style_arc_color(U.bright_arc, lv_color_hex(MENU[M_BRIGHTNESS].color), LV_PART_INDICATOR);
+    lv_obj_set_style_bg_color(U.bright_arc, lv_color_hex(C_PAPER), LV_PART_KNOB);
+    lv_obj_set_style_pad_all(U.bright_arc, 8, LV_PART_KNOB);
+    lv_obj_add_event_cb(U.bright_arc, on_bright_arc, LV_EVENT_VALUE_CHANGED, NULL);
+    U.bright_icon = lv_label_create(U.bright);
+    lv_obj_set_style_text_font(U.bright_icon, &sb_font_icons, 0);
+    lv_obj_set_style_text_color(U.bright_icon, lv_color_hex(MENU[M_BRIGHTNESS].color), 0);
+    lv_label_set_text(U.bright_icon, SB_ICON_BRIGHTNESS);
+    lv_obj_align(U.bright_icon, LV_ALIGN_CENTER, 0, -54);
+    U.bright_value = text(U.bright, &sb_font_time_menu, C_PAPER, LV_ALIGN_CENTER, 6);
+    U.bright_minus = round_button(U.bright, SB_ICON_MINUS, -10);
+    lv_obj_align(U.bright_minus, LV_ALIGN_CENTER, -64, 84);
+    U.bright_plus = round_button(U.bright, SB_ICON_PLUS, 10);
+    lv_obj_align(U.bright_plus, LV_ALIGN_CENTER, 64, 84);
+    U.bright_note = text(U.bright, &sb_font_small, C_MIST, LV_ALIGN_BOTTOM_MID, -84);
+    wrap(U.bright_note, 260);
+    U.bright_back = back_pill(U.bright, on_menu_back, &U.bright_back_label);
+
+    /* Info: a few lines, label left, value right */
+    U.info = layer(scr, C_NIGHT);
+    U.info_title = text(U.info, &sb_font_title, C_PAPER, LV_ALIGN_TOP_MID, 40);
+    for (int i = 0; i < 5; i++) {
+        U.info_keys[i] = text(U.info, &sb_font_small, C_MIST, LV_ALIGN_TOP_MID, 104 + i * 52);
+        U.info_values[i] = text(U.info, &sb_font_text, C_PAPER, LV_ALIGN_TOP_MID, 126 + i * 52);
+        lv_label_set_long_mode(U.info_values[i], LV_LABEL_LONG_MODE_DOTS);
+        lv_obj_set_width(U.info_values[i], 320);
+    }
+    U.info_back = back_pill(U.info, on_menu_back, &U.info_back_label);
+}
+
+static void build_app_screens(lv_obj_t *scr) {
+    build_menu(scr);
     U.app = layer(scr, C_NIGHT);
     U.canvas = lv_canvas_create(U.app);
     lv_draw_buf_t *buf = lv_draw_buf_create(466, 466, LV_COLOR_FORMAT_NATIVE, LV_STRIDE_AUTO);
@@ -775,7 +942,9 @@ static void apply_theme(const sb_theme_t *t) {
     const lv_font_t *time_font = t->time_style == SB_TIME_BOLD ? &sb_font_time_bold : &sb_font_time;
     lv_obj_set_style_bg_color(U.clock, col(t, SB_COLOR_BACKGROUND), 0);
     lv_obj_set_style_bg_color(U.launcher, col(t, SB_COLOR_BACKGROUND), 0);
-    lv_obj_set_style_text_color(U.launcher_title, col(t, SB_COLOR_TIME), 0);
+    lv_obj_set_style_text_color(U.menu_time, col(t, SB_COLOR_TIME), 0);
+    lv_obj_set_style_text_color(U.menu_hint, col(t, SB_COLOR_TEXT), 0);
+    for (int i = 0; i < M_COUNT; i++) lv_obj_set_style_text_color(U.menu_labels[i], col(t, SB_COLOR_TEXT), 0);
     lv_obj_set_style_text_color(U.time, col(t, SB_COLOR_TIME), 0);
     lv_obj_set_style_text_font(U.time, time_font, 0);
     lv_obj_set_style_text_color(U.date, col(t, SB_COLOR_TEXT), 0);
@@ -893,6 +1062,45 @@ static void render_wifi(const sb_view_t *v, const sb_view_t *o, bool f) {
     }
 }
 
+static void render_brightness(const sb_view_t *v, const sb_view_t *o, bool f) {
+    if (f || o->mode != SB_MODE_BRIGHTNESS || v->day_brightness != o->day_brightness) {
+        if (!lv_obj_has_state(U.bright_arc, LV_STATE_PRESSED)) lv_arc_set_value(U.bright_arc, v->day_brightness);
+        char value[8];
+        lv_snprintf(value, sizeof(value), "%d%%", v->day_brightness);
+        lv_label_set_text(U.bright_value, value);
+    }
+    lv_obj_set_hidden(U.bright_note, !v->night);
+}
+
+static void render_info(const sb_view_t *v) {
+    const sb_locale_t l = v->locale;
+    char battery[48], wifi[64], memory[48];
+    if (v->battery < 0) {
+        lv_snprintf(battery, sizeof(battery), "%s", sb_text(l, SB_TXT_INFO_NO_BATTERY));
+    } else {
+        lv_snprintf(battery, sizeof(battery), v->charging ? "%d %%, %s" : "%d %%", v->battery,
+                    sb_text(l, SB_TXT_INFO_CHARGING));
+    }
+    if (v->wifi.active >= 0 && v->wifi.active < v->wifi.count) {
+        lv_snprintf(wifi, sizeof(wifi), "%s", v->wifi.names[v->wifi.active]);
+    } else {
+        lv_snprintf(wifi, sizeof(wifi), "%s", sb_text(l, SB_TXT_INFO_NONE));
+    }
+    if (v->mem_internal_kb >= 0) {
+        lv_snprintf(memory, sizeof(memory), "%d KB + %d KB", v->mem_internal_kb, v->mem_psram_kb);
+    } else {
+        lv_snprintf(memory, sizeof(memory), "-");
+    }
+    const char *keys[5] = {sb_text(l, SB_TXT_INFO_VERSION), sb_text(l, SB_TXT_INFO_BATTERY), sb_text(l, SB_TXT_WIFI),
+                           sb_text(l, SB_TXT_INFO_SERVER), sb_text(l, SB_TXT_INFO_MEMORY)};
+    const char *values[5] = {SB_FIRMWARE_VERSION, battery, wifi,
+                             sb_text(l, v->online ? SB_TXT_INFO_ONLINE : SB_TXT_INFO_OFFLINE), memory};
+    for (int i = 0; i < 5; i++) {
+        if (strcmp(lv_label_get_text(U.info_keys[i]), keys[i]) != 0) lv_label_set_text(U.info_keys[i], keys[i]);
+        if (strcmp(lv_label_get_text(U.info_values[i]), values[i]) != 0) lv_label_set_text(U.info_values[i], values[i]);
+    }
+}
+
 void sb_ui_render(const sb_view_t *v) {
     const sb_view_t *o = &U.last;
     const bool f = U.first || v->locale != o->locale;
@@ -905,8 +1113,17 @@ void sb_ui_render(const sb_view_t *v) {
     show(U.app, v->mode == SB_MODE_APP);
     show(U.talk, v->mode == SB_MODE_TALK);
     show(U.wifi, v->mode == SB_MODE_WIFI);
+    show(U.apps, v->mode == SB_MODE_APPS);
+    show(U.bright, v->mode == SB_MODE_BRIGHTNESS);
+    show(U.info, v->mode == SB_MODE_INFO);
     if (v->mode == SB_MODE_WIFI) render_wifi(v, o, f);
-    if (f || v->ai != o->ai) lv_obj_set_hidden(U.launcher_ai, !v->ai);
+    if (U.menu_ai != (int)v->ai) {
+        U.menu_ai = v->ai;
+        layout_menu(v->ai);
+    }
+    if (v->mode == SB_MODE_LAUNCHER) set_text(U.menu_time, v->time, o->time, f || o->mode != SB_MODE_LAUNCHER);
+    if (v->mode == SB_MODE_BRIGHTNESS) render_brightness(v, o, f);
+    if (v->mode == SB_MODE_INFO) render_info(v);
     if (f || v->talk != o->talk) {
         const bool thinking = v->talk == SB_TALK_THINKING;
         lv_obj_set_hidden(U.talk_mic_label, !thinking);
@@ -922,14 +1139,23 @@ void sb_ui_render(const sb_view_t *v) {
             lv_obj_set_hidden(U.launcher_btns[i], i >= v->app_count);
             if (i < v->app_count) lv_label_set_text(U.launcher_labels[i], v->app_names[i]);
         }
+        lv_obj_set_hidden(U.apps_empty, v->app_count > 0);
     }
     if (f) {
-        lv_label_set_text(U.launcher_title, sb_text(v->locale, SB_TXT_APPS));
-        lv_label_set_text(U.launcher_back_label, sb_text(v->locale, SB_TXT_CLOCK));
-        lv_label_set_text(U.launcher_ai_label, sb_text(v->locale, SB_TXT_TALK));
+        static const sb_text_id_t NAMES[M_COUNT] = {SB_TXT_APPS, SB_TXT_MENU_TALK, SB_TXT_WIFI, SB_TXT_BRIGHTNESS,
+                                                     SB_TXT_INFO};
+        for (int i = 0; i < M_COUNT; i++) lv_label_set_text(U.menu_labels[i], sb_text(v->locale, NAMES[i]));
+        lv_label_set_text(U.menu_hint, sb_text(v->locale, SB_TXT_MENU_CLOSE));
+        lv_label_set_text(U.apps_title, sb_text(v->locale, SB_TXT_APPS));
+        lv_label_set_text(U.apps_empty, sb_text(v->locale, SB_TXT_APPS_NONE));
+        lv_label_set_text(U.bright_title, sb_text(v->locale, SB_TXT_BRIGHTNESS));
+        lv_label_set_text(U.bright_note, sb_text(v->locale, SB_TXT_BRIGHTNESS_NIGHT));
+        lv_label_set_text(U.info_title, sb_text(v->locale, SB_TXT_INFO));
+        lv_label_set_text(U.apps_back_label, sb_text(v->locale, SB_TXT_WIFI_BACK));
+        lv_label_set_text(U.bright_back_label, sb_text(v->locale, SB_TXT_WIFI_BACK));
+        lv_label_set_text(U.info_back_label, sb_text(v->locale, SB_TXT_WIFI_BACK));
         lv_label_set_text(U.talk_note, sb_text(v->locale, SB_TXT_TALK_AI_NOTE));
         lv_label_set_text(U.talk_back_label, sb_text(v->locale, SB_TXT_CLOCK));
-        lv_label_set_text(U.launcher_wifi_label, sb_text(v->locale, SB_TXT_WIFI));
         lv_label_set_text(U.connecting_wifi_label, sb_text(v->locale, SB_TXT_WIFI));
     }
     if (f || strcmp(v->app_error, o->app_error) != 0) {
