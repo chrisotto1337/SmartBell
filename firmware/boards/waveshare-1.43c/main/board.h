@@ -1,7 +1,7 @@
 #pragma once
 /*
- * Waveshare ESP32-S3-Touch-AMOLED-1.43C. Pins from Waveshare's schematic as
- * collected by two independent pinout references; check them on the board.
+ * Waveshare ESP32-S3-Touch-AMOLED-1.43C. Pins as in Waveshare's own examples
+ * (waveshareteam/ESP32-S3-Touch-AMOLED-1.43C, bsp_config.h).
  */
 #define BOARD_NAME "waveshare-esp32-s3-touch-amoled-1.43c"
 
@@ -34,5 +34,5 @@
 #define PIN_PA_EN 46
 
 #define PIN_BAT_ADC 4 /* ADC1 channel 3 */
-/* Battery voltage divider on the board. TO VERIFY with a multimeter on the real board. */
-#define BAT_DIVIDER 2
+#define BAT_DIVIDER 2 /* Waveshare's example doubles the ADC voltage */
+#define PIN_BAT_STAT 7 /* ETA6098 charger status: low while charging */
