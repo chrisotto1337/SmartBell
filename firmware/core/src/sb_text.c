@@ -74,6 +74,14 @@ static const char *const TEXT[2][SB_TXT_COUNT] = {
             [SB_TXT_POWER_WARN] = "Solange er aus ist, klingelt er nicht. Einschalten mit der PWR-Taste.",
             [SB_TXT_POWER_OFF] = "Ausschalten",
             [SB_TXT_POWER_CANCEL] = "Abbrechen",
+            [SB_TXT_UPDATE_CHECK] = "Nach Update suchen",
+            [SB_TXT_UPDATE_CHECKING] = "Suche Update …",
+            [SB_TXT_UPDATE_CURRENT] = "Neueste Version",
+            [SB_TXT_UPDATE_INSTALL] = "%s installieren",
+            [SB_TXT_UPDATE_RUNNING] = "Wird installiert …",
+            [SB_TXT_UPDATE_OFFLINE] = "Kein Server, nochmal",
+            [SB_TXT_UPDATE_NO_ANSWER] = "Keine Antwort, nochmal",
+            [SB_TXT_UPDATE_LATER] = "Erst nach dem Wecker",
         },
     [SB_LOCALE_EN] =
         {
@@ -148,6 +156,14 @@ static const char *const TEXT[2][SB_TXT_COUNT] = {
             [SB_TXT_POWER_WARN] = "While it is off, it does not ring. The PWR key switches it on.",
             [SB_TXT_POWER_OFF] = "Switch off",
             [SB_TXT_POWER_CANCEL] = "Cancel",
+            [SB_TXT_UPDATE_CHECK] = "Check for update",
+            [SB_TXT_UPDATE_CHECKING] = "Checking …",
+            [SB_TXT_UPDATE_CURRENT] = "Up to date",
+            [SB_TXT_UPDATE_INSTALL] = "Install %s",
+            [SB_TXT_UPDATE_RUNNING] = "Installing …",
+            [SB_TXT_UPDATE_OFFLINE] = "No server, try again",
+            [SB_TXT_UPDATE_NO_ANSWER] = "No answer, try again",
+            [SB_TXT_UPDATE_LATER] = "After the alarm",
         },
 };
 

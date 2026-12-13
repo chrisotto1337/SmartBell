@@ -31,6 +31,18 @@ typedef enum {
     SB_MODE_POWER_OFF,  /* asks before switching off */
 } sb_mode_t;
 
+/** "Check for update" on the info screen. */
+typedef enum {
+    SB_UPDATE_IDLE,
+    SB_UPDATE_CHECKING,
+    SB_UPDATE_CURRENT, /* nothing newer */
+    SB_UPDATE_FOUND,   /* a newer version, ready to install */
+    SB_UPDATE_RUNNING, /* downloading; the clock restarts when done */
+    SB_UPDATE_OFFLINE, /* no server connection */
+    SB_UPDATE_NO_ANSWER,
+    SB_UPDATE_LATER, /* an alarm is due soon */
+} sb_update_t;
+
 typedef enum {
     SB_WIFI_LIST,     /* saved profiles */
     SB_WIFI_PROFILE,  /* one profile: connect or delete */
@@ -92,6 +104,8 @@ typedef struct {
     char phone_code[SB_PHONE_CODE_LEN];
     int day_brightness;               /* 20..100, set on the clock */
     bool screen_off;                  /* switched off with the power button */
+    sb_update_t update;
+    char update_version[16];
     int mem_internal_kb, mem_psram_kb; /* -1 if unknown, filled on the info screen */
 } sb_view_t;
 
@@ -130,6 +144,11 @@ void sb_core_open_apps(void);
 void sb_core_open_brightness(void);
 void sb_core_open_info(void);
 void sb_core_back_to_menu(void);
+/** Info screen: asks the server for a newer firmware, then installs it. */
+void sb_core_check_update(void);
+void sb_core_install_update(void);
+#define SB_UPDATE_WAIT_MS 20000u
+
 /** Brightness by day, kept on the clock. Night mode and ringing keep their own. */
 void sb_core_set_day_brightness(int percent);
 #define SB_DAY_BRIGHTNESS_MIN 20

@@ -1386,6 +1386,64 @@ TEST(long_press_asks_before_switching_off) {
     CHECK(FAKE.powered_off);
 }
 
+/* ---- Update from the info screen */
+
+TEST(info_checks_for_an_update_and_installs_it) {
+    fake_set_time(2026, 12, 7, MON, 10, 0, 0);
+    sb_core_init();
+    sb_core_open_launcher();
+    sb_core_open_info();
+    sb_core_check_update(); /* offline */
+    sb_core_tick();
+    CHECK(sb_core_view()->update == SB_UPDATE_OFFLINE);
+
+    sb_core_net_state(true);
+    config_message("");
+    sb_core_check_update();
+    sb_core_tick();
+    CHECK(sb_core_view()->update == SB_UPDATE_CHECKING);
+    CHECK(sent_contains("update_check"));
+    sb_core_net_message("{\"type\":\"update\",\"firmware\":null}");
+    sb_core_tick();
+    CHECK(sb_core_view()->update == SB_UPDATE_CURRENT);
+
+    sb_core_check_update();
+    fake_advance_ms(SB_UPDATE_WAIT_MS + 1000);
+    sb_core_tick();
+    CHECK(sb_core_view()->update == SB_UPDATE_NO_ANSWER);
+
+    sb_core_check_update();
+    sb_core_net_message("{\"type\":\"update\",\"firmware\":{\"version\":\"9.9.9\",\"url\":\"https://x/fw.bin\"}}");
+    sb_core_tick();
+    CHECK(sb_core_view()->update == SB_UPDATE_FOUND);
+    CHECK_STR(sb_core_view()->update_version, "9.9.9");
+    CHECK(FAKE.ota_url[0] == '\0'); /* not before someone presses install */
+    sb_core_install_update();
+    sb_core_tick();
+    CHECK(sb_core_view()->update == SB_UPDATE_RUNNING);
+    CHECK_STR(FAKE.ota_url, "https://x/fw.bin");
+}
+
+TEST(update_waits_for_an_alarm_that_is_due) {
+    fake_set_time(2026, 12, 7, MON, 6, 40, 0);
+    sb_core_init();
+    sb_core_net_state(true);
+    config_message("{\"id\":\"a1\",\"time\":\"06:45\",\"days\":127}");
+    sb_core_open_launcher();
+    sb_core_open_info();
+    sb_core_check_update();
+    sb_core_net_message("{\"type\":\"update\",\"firmware\":{\"version\":\"9.9.9\",\"url\":\"https://x/fw.bin\"}}");
+    sb_core_install_update();
+    sb_core_tick();
+    CHECK(sb_core_view()->update == SB_UPDATE_LATER);
+    CHECK(FAKE.ota_url[0] == '\0');
+    /* A plain http address is not taken. */
+    sb_core_check_update();
+    sb_core_net_message("{\"type\":\"update\",\"firmware\":{\"version\":\"9.9.9\",\"url\":\"http://x/fw.bin\"}}");
+    sb_core_tick();
+    CHECK(sb_core_view()->update == SB_UPDATE_CURRENT);
+}
+
 int main(void) {
     RUN(minute_key_counts_minutes_across_days);
     RUN(matches_respects_weekdays_and_enabled);
@@ -1442,6 +1500,8 @@ int main(void) {
     RUN(phone_hotspot_closes_when_leaving_on_alarm_and_after_ten_minutes);
     RUN(power_button_switches_the_screen_and_alarms_switch_it_on);
     RUN(long_press_asks_before_switching_off);
+    RUN(info_checks_for_an_update_and_installs_it);
+    RUN(update_waits_for_an_alarm_that_is_due);
     printf("\n%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }

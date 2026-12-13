@@ -50,11 +50,20 @@ export function pickFirmware(
 }
 
 let cache: { at: number; releases: Release[] } | null = null;
+let fetcher: typeof fetch = (...args) => fetch(...args);
 
-async function releases(repo: string): Promise<Release[]> {
-  if (cache && Date.now() - cache.at < 60 * 60 * 1000) return cache.releases;
+/** Tests replace GitHub with a stand-in. */
+export function setFirmwareFetch(f: typeof fetch | null): void {
+  fetcher = f ?? ((...args) => fetch(...args));
+  cache = null;
+}
+
+/** Releases, cached for an hour. `fresh` (a clock asked on its info screen) allows one look per minute. */
+async function releases(repo: string, fresh = false): Promise<Release[]> {
+  const age = cache ? Date.now() - cache.at : Infinity;
+  if (cache && age < (fresh ? 60 * 1000 : 60 * 60 * 1000)) return cache.releases;
   try {
-    const res = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=10`, {
+    const res = await fetcher(`https://api.github.com/repos/${repo}/releases?per_page=10`, {
       headers: { "user-agent": "smartbell-server", accept: "application/vnd.github+json" },
     });
     const list = res.ok ? ((await res.json()) as Release[]) : [];
@@ -69,6 +78,7 @@ export async function firmwareFor(
   repo: string | undefined,
   capabilities: string | null,
   current: string | null,
+  fresh = false,
 ): Promise<{ version: string; url: string } | null> {
   if (!repo) return null;
   let board: string | undefined;
@@ -78,5 +88,5 @@ export async function firmwareFor(
     return null;
   }
   if (!board || !ASSETS[board]) return null;
-  return pickFirmware(await releases(repo), board, current);
+  return pickFirmware(await releases(repo, fresh), board, current);
 }

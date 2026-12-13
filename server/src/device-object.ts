@@ -55,6 +55,7 @@ export class DeviceConnection extends DurableObject<Bindings> {
     else if (msg.type === "status" && att.state === "authed") await this.status(att, msg);
     else if (msg.type === "plugins" && att.state === "authed") await this.pluginStatus(att, msg);
     else if (msg.type === "wifi" && att.state === "authed") await this.wifiReport(att, msg);
+    else if (msg.type === "update_check" && att.state === "authed") await this.updateCheck(ws, att);
   }
 
   async webSocketClose(ws: WebSocket, code: number): Promise<void> {
@@ -177,6 +178,14 @@ export class DeviceConnection extends DurableObject<Bindings> {
     await this.env.DB.prepare("UPDATE devices SET plugin_status = ?, plugin_status_at = ? WHERE id = ?")
       .bind(status, now(), att.deviceId)
       .run();
+  }
+
+  /** Someone pressed "check for update" on the clock: look at GitHub now, not in an hour. */
+  private async updateCheck(ws: WebSocket, att: Attachment) {
+    const device = await getDevice(this.env.DB, att.deviceId);
+    if (!device) return;
+    const firmware = await firmwareFor(this.env.FIRMWARE_REPO, device.capabilities, device.firmware, true);
+    ws.send(JSON.stringify({ type: "update", firmware }));
   }
 
   /** The clock's Wi-Fi profiles (names only). */
