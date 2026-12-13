@@ -86,6 +86,17 @@ void sb_hal_wifi_scan(void);
 /** Networks found by the last scan, strongest first. -1 while still looking. */
 int sb_hal_wifi_scan_results(sb_wifi_net_t *out, int max);
 
+/* Setting up Wi-Fi with a phone: the clock opens a small Wi-Fi of its own
+ * (protected by a code shown on the display) with a page to pick the network
+ * and type the password. The board stores and uses what the phone sends. */
+typedef enum { SB_PHONE_OFF, SB_PHONE_WAITING, SB_PHONE_JOINED, SB_PHONE_SAVED, SB_PHONE_FAILED } sb_phone_t;
+#define SB_PHONE_CODE_LEN 9 /* 8 digits */
+/** Opens the hotspot. name gets its Wi-Fi name, code its password. False if it cannot. */
+bool sb_hal_wifi_phone_start(sb_locale_t locale, char name[SB_WIFI_NAME_LEN], char code[SB_PHONE_CODE_LEN]);
+void sb_hal_wifi_phone_stop(void);
+/** What happened so far. On SAVED, saved gets the network the phone chose (stored and in use). */
+sb_phone_t sb_hal_wifi_phone_poll(char saved[SB_WIFI_NAME_LEN]);
+
 /* ---- Voice: push-to-talk with Claude, through the server (docs/AI.md). */
 typedef struct {
     uint32_t id;           /* echoed back in sb_core_voice_result */

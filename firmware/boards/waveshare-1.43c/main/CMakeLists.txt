@@ -2,12 +2,12 @@
 # its touch controller and its battery measurement.
 set(COMMON ${CMAKE_CURRENT_LIST_DIR}/../../common)
 idf_component_register(
-  SRCS ${COMMON}/main.c ${COMMON}/display.c ${COMMON}/audio.c ${COMMON}/net.c ${COMMON}/net_settings.c ${COMMON}/wifi.c ${COMMON}/hal.c ${COMMON}/plugins.c
+  SRCS ${COMMON}/main.c ${COMMON}/display.c ${COMMON}/audio.c ${COMMON}/net.c ${COMMON}/net_settings.c ${COMMON}/wifi.c ${COMMON}/wifi_phone.c ${COMMON}/hal.c ${COMMON}/plugins.c
        ${COMMON}/voice.c touch.c battery.c
   INCLUDE_DIRS . ${COMMON}
   WHOLE_ARCHIVE
   REQUIRES core lvgl nvs_flash esp_wifi esp_netif esp_event esp_lcd esp_driver_i2c esp_driver_i2s esp_driver_spi
-           esp_driver_gpio esp_https_ota esp_app_format app_update mbedtls esp_timer esp_adc esp_partition esp_http_client efuse
+           esp_driver_gpio esp_https_ota esp_app_format app_update mbedtls esp_timer esp_adc esp_partition esp_http_client efuse esp_http_server
            smartbell_config)
 
 # The public key that plugin signatures are checked against. It is not secret.

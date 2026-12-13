@@ -23,6 +23,8 @@ CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y
 # TLS buffers (about 40 KB per connection) in PSRAM: internal RAM is needed by
 # the display buffers, Wi-Fi and LVGL, and TLS setup failed with ALLOC_FAILED.
 CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
+# Phone setup hotspot: its DHCP names the clock as DNS server (captive page)
+CONFIG_LWIP_DHCPS_ADD_DNS=y
 
 # LVGL from firmware/third_party/lvgl, configured here instead of lv_conf.h
 CONFIG_LV_CONF_SKIP=y
@@ -39,6 +41,7 @@ CONFIG_LV_USE_LABEL=y
 CONFIG_LV_USE_BUTTON=y
 CONFIG_LV_USE_BUTTONMATRIX=y
 CONFIG_LV_USE_FLEX=y
+CONFIG_LV_USE_QRCODE=y
 CONFIG_LV_FONT_MONTSERRAT_14=y
 CONFIG_LV_DEF_REFR_PERIOD=20
 

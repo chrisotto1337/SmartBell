@@ -113,6 +113,19 @@ bool sb_hal_wifi_use(const char *name) {
     return true;
 }
 
+/* A browser cannot open a hotspot: the screen shows what a real clock would. */
+bool sb_hal_wifi_phone_start(sb_locale_t locale, char name[SB_WIFI_NAME_LEN], char code[SB_PHONE_CODE_LEN]) {
+    (void)locale;
+    snprintf(name, SB_WIFI_NAME_LEN, "SmartBell-51M0");
+    snprintf(code, SB_PHONE_CODE_LEN, "28461937");
+    return true;
+}
+void sb_hal_wifi_phone_stop(void) {}
+sb_phone_t sb_hal_wifi_phone_poll(char saved[SB_WIFI_NAME_LEN]) {
+    (void)saved;
+    return SB_PHONE_WAITING;
+}
+
 void sb_hal_wifi_scan(void) { W.scan_until = sb_hal_millis() + SCAN_MS; }
 
 int sb_hal_wifi_scan_results(sb_wifi_net_t *out, int max) {

@@ -137,6 +137,20 @@ int sb_hal_wifi_scan_results(sb_wifi_net_t *out, int max) {
     memcpy(out, FAKE.nets, sizeof(sb_wifi_net_t) * (size_t)n);
     return n;
 }
+bool sb_hal_wifi_phone_start(sb_locale_t locale, char name[SB_WIFI_NAME_LEN], char code[SB_PHONE_CODE_LEN]) {
+    (void)locale;
+    if (FAKE.phone_fails) return false;
+    FAKE.phone_on = true;
+    FAKE.phone_state = SB_PHONE_WAITING;
+    snprintf(name, SB_WIFI_NAME_LEN, "SmartBell-4F2A");
+    snprintf(code, SB_PHONE_CODE_LEN, "58391472");
+    return true;
+}
+void sb_hal_wifi_phone_stop(void) { FAKE.phone_on = false; }
+sb_phone_t sb_hal_wifi_phone_poll(char saved[SB_WIFI_NAME_LEN]) {
+    if (FAKE.phone_state == SB_PHONE_SAVED) snprintf(saved, SB_WIFI_NAME_LEN, "%s", FAKE.phone_saved);
+    return FAKE.phone_on ? FAKE.phone_state : SB_PHONE_OFF;
+}
 void sb_hal_ota_start(const char *url) { snprintf(FAKE.ota_url, sizeof(FAKE.ota_url), "%s", url); }
 
 char FAKE_DRAWN[8192];

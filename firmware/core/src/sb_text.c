@@ -62,6 +62,14 @@ static const char *const TEXT[2][SB_TXT_COUNT] = {
             [SB_TXT_INFO_OFFLINE] = "offline",
             [SB_TXT_INFO_MEMORY] = "Speicher frei",
             [SB_TXT_INFO_NONE] = "keins",
+            [SB_TXT_WIFI_HERE] = "Hier tippen",
+            [SB_TXT_WIFI_WITH_PHONE] = "Mit Handy",
+            [SB_TXT_PHONE_SCAN] = "Mit der Handy-Kamera scannen",
+            [SB_TXT_PHONE_OR] = "oder WLAN %s, Passwort %s",
+            [SB_TXT_PHONE_JOINED] = "Handy verbunden. Dort das WLAN wählen.",
+            [SB_TXT_PHONE_SAVED] = "Gespeichert: %s",
+            [SB_TXT_PHONE_FAILED] = "Der Hotspot startet gerade nicht.",
+            [SB_TXT_PHONE_TIMEOUT] = "Hotspot nach 10 Minuten geschlossen.",
         },
     [SB_LOCALE_EN] =
         {
@@ -124,6 +132,14 @@ static const char *const TEXT[2][SB_TXT_COUNT] = {
             [SB_TXT_INFO_OFFLINE] = "offline",
             [SB_TXT_INFO_MEMORY] = "Free memory",
             [SB_TXT_INFO_NONE] = "none",
+            [SB_TXT_WIFI_HERE] = "Type here",
+            [SB_TXT_WIFI_WITH_PHONE] = "With phone",
+            [SB_TXT_PHONE_SCAN] = "Scan with the phone camera",
+            [SB_TXT_PHONE_OR] = "or Wi-Fi %s, password %s",
+            [SB_TXT_PHONE_JOINED] = "Phone connected. Choose the Wi-Fi there.",
+            [SB_TXT_PHONE_SAVED] = "Saved: %s",
+            [SB_TXT_PHONE_FAILED] = "The hotspot does not start right now.",
+            [SB_TXT_PHONE_TIMEOUT] = "Hotspot closed after 10 minutes.",
         },
 };
 

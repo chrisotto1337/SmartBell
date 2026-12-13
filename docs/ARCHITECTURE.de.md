@@ -168,7 +168,7 @@ Ein Gerät hält eine WebSocket-Verbindung zu `/api/device/ws?id=<Geräte-ID>` o
 
 Koppeln: Der Besitzer tippt den Code in die App. Zehn falsche Codes in 15 Minuten sperren weitere Versuche. Eltern können einen Wecker für ihr Kind koppeln.
 
-WLAN: Ein Wecker merkt sich bis zu 10 Profile und nimmt das zuletzt am Wecker gewählte; er wechselt nie von selbst. Das Board speichert sie AES-256-GCM-verschlüsselt. Der Schlüssel kommt aus der HMAC-Einheit des Chips und einem zufälligen Geheimnis, das der Wecker beim ersten Start einmalig in einen freien eFuse-Schlüsselplatz schreibt. Eine Kopie des Flash-Speichers allein verrät also kein Passwort. Profile kommen am Wecker dazu (Netze in der Nähe, Bildschirmtastatur) oder in der App.
+WLAN: Ein Wecker merkt sich bis zu 10 Profile und nimmt das zuletzt am Wecker gewählte; er wechselt nie von selbst. Das Board speichert sie AES-256-GCM-verschlüsselt. Der Schlüssel kommt aus der HMAC-Einheit des Chips und einem zufälligen Geheimnis, das der Wecker beim ersten Start einmalig in einen freien eFuse-Schlüsselplatz schreibt. Eine Kopie des Flash-Speichers allein verrät also kein Passwort. Profile kommen am Wecker dazu (Netze in der Nähe, Tastatur mit fünf großen Tasten pro Reihe), mit dem Handy (der Wecker öffnet einen Hotspot, geschützt mit einem Code auf dem Display und als QR-Code; das Handy bekommt eine Einrichtungsseite) oder in der App.
 
 Das Format von `config` ist in `firmware/core/include/sb_config.h` und `server/src/devices.ts` festgelegt. Beide müssen sich zusammen ändern.
 
