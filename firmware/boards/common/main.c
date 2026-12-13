@@ -6,6 +6,7 @@
  */
 #include "board.h"
 #include "board_io.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_ota_ops.h"
 #include "esp_timer.h"
@@ -68,6 +69,10 @@ void app_main(void) {
     net_init(sb_core_device_id());
 
     ESP_LOGI(TAG, "SmartBell %s running", SB_FIRMWARE_VERSION);
+    ESP_LOGI(TAG, "memory: internal %u free (largest block %u), PSRAM %u free",
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
     for (;;) {
         net_poll();
         voice_poll();

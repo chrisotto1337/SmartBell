@@ -20,6 +20,9 @@ CONFIG_FREERTOS_HZ=1000
 CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
 CONFIG_ESP_HTTPS_OTA_ALLOW_HTTP=n
 CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y
+# TLS buffers (about 40 KB per connection) in PSRAM: internal RAM is needed by
+# the display buffers, Wi-Fi and LVGL, and TLS setup failed with ALLOC_FAILED.
+CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
 
 # LVGL from firmware/third_party/lvgl, configured here instead of lv_conf.h
 CONFIG_LV_CONF_SKIP=y
