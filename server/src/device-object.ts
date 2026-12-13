@@ -7,6 +7,7 @@ import { deviceConfig, getDevice, newPairingCode, PAIRING_TTL } from "./devices"
 import type { Bindings } from "./env";
 import { firmwareFor } from "./firmware";
 import { now, safeEqual, sha256 } from "./util";
+import { applyReport, parseReport, takeWifiMessages } from "./wifi";
 
 /** What we remember about each socket, survives hibernation. */
 interface Attachment {
@@ -53,6 +54,7 @@ export class DeviceConnection extends DurableObject<Bindings> {
     else if (msg.type === "ring" && att.state === "authed") await this.ring(att, msg);
     else if (msg.type === "status" && att.state === "authed") await this.status(att, msg);
     else if (msg.type === "plugins" && att.state === "authed") await this.pluginStatus(att, msg);
+    else if (msg.type === "wifi" && att.state === "authed") await this.wifiReport(att, msg);
   }
 
   async webSocketClose(ws: WebSocket, code: number): Promise<void> {
@@ -177,10 +179,18 @@ export class DeviceConnection extends DurableObject<Bindings> {
       .run();
   }
 
+  /** The clock's Wi-Fi profiles (names only). */
+  private async wifiReport(att: Attachment, msg: Record<string, unknown>) {
+    const report = parseReport(msg);
+    if (report) await applyReport(this.env.DB, att.deviceId, report);
+  }
+
   private async sendConfig(ws: WebSocket) {
     const { deviceId } = ws.deserializeAttachment() as Attachment;
     const device = await getDevice(this.env.DB, deviceId);
     if (!device) return;
+    // Wi-Fi changes first: the clock reports its list after the config, so that list includes them.
+    for (const m of await takeWifiMessages(this.env, deviceId)) ws.send(JSON.stringify(m));
     const config: Record<string, unknown> = await deviceConfig(this.env.DB, device, aiConfigured(this.env));
     const firmware = await firmwareFor(this.env.FIRMWARE_REPO, device.capabilities, device.firmware);
     if (firmware) config.firmware = firmware;

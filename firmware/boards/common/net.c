@@ -68,15 +68,14 @@ static void on_ws(void *arg, esp_event_base_t base, int32_t id, void *data) {
     }
 }
 
-static void on_wifi(void *arg, esp_event_base_t base, int32_t id, void *data) {
+/* Wi-Fi itself (profiles, reconnecting, scanning) is in wifi.c. */
+static void on_ip(void *arg, esp_event_base_t base, int32_t id, void *data) {
     (void)arg;
+    (void)base;
+    (void)id;
     (void)data;
-    if (base == WIFI_EVENT && (id == WIFI_EVENT_STA_START || id == WIFI_EVENT_STA_DISCONNECTED)) {
-        esp_wifi_connect(); /* keep trying; the clock works offline meanwhile */
-    } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
-        ESP_LOGI(TAG, "online");
-        if (ws && !esp_websocket_client_is_connected(ws)) esp_websocket_client_start(ws);
-    }
+    ESP_LOGI(TAG, "online");
+    if (ws && !esp_websocket_client_is_connected(ws)) esp_websocket_client_start(ws);
 }
 
 void net_init(const char *device_id) {
@@ -92,13 +91,7 @@ void net_init(const char *device_id) {
     esp_netif_create_default_wifi_sta();
     wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
     ESP_ERROR_CHECK(esp_wifi_init(&init));
-    ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_wifi, NULL));
-    ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_wifi, NULL));
-    wifi_config_t wifi = {0};
-    strncpy((char *)wifi.sta.ssid, net_wifi_ssid(), sizeof(wifi.sta.ssid) - 1);
-    strncpy((char *)wifi.sta.password, net_wifi_password(), sizeof(wifi.sta.password) - 1);
-    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
-    ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &wifi));
+    ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_ip, NULL));
 
     esp_sntp_config_t sntp = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
     esp_netif_sntp_init(&sntp);
@@ -117,7 +110,7 @@ void net_init(const char *device_id) {
     ws = esp_websocket_client_init(&cfg);
     esp_websocket_register_events(ws, WEBSOCKET_EVENT_ANY, on_ws, NULL);
 
-    ESP_ERROR_CHECK(esp_wifi_start());
+    wifi_board_start();
 }
 
 void net_send(const char *json) {

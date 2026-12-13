@@ -1,8 +1,7 @@
 /*
- * Wi-Fi and server address. A build with these set (the USB flash script)
- * stores them on the clock; a build without them (the release that clocks
- * install over Wi-Fi) keeps what is stored. So an update never forgets the
- * Wi-Fi or the server.
+ * Server address. A build with it set (the USB flash script) stores it on the
+ * clock; a build without it (the release that clocks install over Wi-Fi) keeps
+ * what is stored. So an update never forgets the server. Wi-Fi is in wifi.c.
  */
 #include <stdbool.h>
 #include <string.h>
@@ -13,7 +12,7 @@
 #include "sdkconfig.h"
 
 static const char *TAG = "settings";
-static char ssid[33], password[65], server[128];
+static char server[128];
 
 /* Placeholder of older builds, treated like "not set". */
 #define OLD_PLACEHOLDER "smartbell.example.workers.dev"
@@ -40,14 +39,6 @@ void net_settings_load(void) {
         ESP_LOGE(TAG, "cannot open storage");
         return;
     }
-    /* Name and password belong together: both from the build, or both as stored. */
-    if (built(CONFIG_SMARTBELL_WIFI_SSID)) {
-        store(h, "ssid", CONFIG_SMARTBELL_WIFI_SSID, ssid, sizeof(ssid));
-        store(h, "pass", CONFIG_SMARTBELL_WIFI_PASSWORD, password, sizeof(password));
-    } else {
-        load(h, "ssid", ssid, sizeof(ssid));
-        load(h, "pass", password, sizeof(password));
-    }
     if (built(CONFIG_SMARTBELL_SERVER)) {
         store(h, "server", CONFIG_SMARTBELL_SERVER, server, sizeof(server));
     } else {
@@ -55,9 +46,7 @@ void net_settings_load(void) {
     }
     nvs_commit(h);
     nvs_close(h);
-    ESP_LOGI(TAG, "Wi-Fi '%s', server '%s'", ssid[0] ? ssid : "(none)", server[0] ? server : "(none)");
+    ESP_LOGI(TAG, "server '%s'", server[0] ? server : "(none)");
 }
 
-const char *net_wifi_ssid(void) { return ssid; }
-const char *net_wifi_password(void) { return password; }
 const char *net_server(void) { return server; }

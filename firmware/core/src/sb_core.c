@@ -15,7 +15,7 @@
 #define KEY_CONFIG "config"
 #define CONFIG_JSON_MAX 12288
 
-typedef enum { UI_CLOCK, UI_LAUNCHER, UI_APP, UI_PLUGIN, UI_TALK } ui_mode_t;
+typedef enum { UI_CLOCK, UI_LAUNCHER, UI_APP, UI_PLUGIN, UI_TALK, UI_WIFI } ui_mode_t;
 
 static struct {
     char device_id[40];
@@ -53,6 +53,12 @@ static struct {
     char talk_note[96]; /* an error or hint instead of the usual status */
     char talk_heard[160];
     char talk_text[SB_TALK_TEXT_LEN];
+    /* Wi-Fi */
+    sb_wifi_screen_t wifi_screen;
+    char wifi_name[SB_WIFI_NAME_LEN];
+    char wifi_note[96];
+    bool wifi_report_due;
+    char wifi_report[700]; /* last list sent to the server */
 } S;
 
 static sb_locale_t host_locale(void) { return S.config.locale; }
@@ -183,6 +189,37 @@ void sb_core_dismiss(void) {
     handle_ring_event(sb_ringer_dismiss(&S.ringer));
 }
 
+/* ---- Wi-Fi */
+
+/** Names are 1 to 32 bytes; passwords empty (open network) or 8 to 64. */
+static bool wifi_valid(const char *name, const char *password) {
+    const size_t n = strlen(name), p = strlen(password);
+    return n >= 1 && n < SB_WIFI_NAME_LEN && (p == 0 || (p >= SB_WIFI_PASS_MIN && p < SB_WIFI_PASS_LEN));
+}
+
+/** Tells the server which profiles the clock has (names only, never passwords). */
+static void report_wifi(void) {
+    if (!S.wifi_report_due || !S.online || !S.config.paired) return;
+    sb_wifi_list_t list;
+    sb_hal_wifi_list(&list);
+    cJSON *msg = cJSON_CreateObject();
+    cJSON_AddStringToObject(msg, "type", "wifi");
+    cJSON *names = cJSON_AddArrayToObject(msg, "profiles");
+    for (int i = 0; i < list.count && i < SB_MAX_WIFI; i++) cJSON_AddItemToArray(names, cJSON_CreateString(list.names[i]));
+    if (list.active >= 0 && list.active < list.count) {
+        cJSON_AddStringToObject(msg, "active", list.names[list.active]);
+    } else {
+        cJSON_AddNullToObject(msg, "active");
+    }
+    char *json = cJSON_PrintUnformatted(msg);
+    cJSON_Delete(msg);
+    if (!json) return;
+    sb_hal_net_send(json);
+    snprintf(S.wifi_report, sizeof(S.wifi_report), "%s", json);
+    cJSON_free(json);
+    S.wifi_report_due = false;
+}
+
 /* ---- Incoming messages */
 
 void sb_core_net_state(bool connected) {
@@ -217,6 +254,8 @@ static void apply_config(const cJSON *config) {
         save_config();
     }
     cJSON_free(json);
+    /* The server sends Wi-Fi changes before the config, so this list includes them. */
+    S.wifi_report_due = true;
 }
 
 static void unpair(void) {
@@ -245,6 +284,21 @@ void sb_core_net_message(const char *json) {
         }
     } else if (strcmp(type->valuestring, "unpaired") == 0) {
         unpair();
+    } else if (strcmp(type->valuestring, "wifi_add") == 0) {
+        const cJSON *ssid = cJSON_GetObjectItemCaseSensitive(msg, "ssid");
+        const cJSON *pass = cJSON_GetObjectItemCaseSensitive(msg, "password");
+        if (cJSON_IsString(ssid) && cJSON_IsString(pass) && wifi_valid(ssid->valuestring, pass->valuestring)) {
+            sb_wifi_list_t list;
+            sb_hal_wifi_list(&list);
+            if (sb_hal_wifi_save(ssid->valuestring, pass->valuestring) && list.active < 0) {
+                sb_hal_wifi_use(ssid->valuestring); /* nothing chosen yet: use the first one */
+            }
+        }
+        S.wifi_report_due = true;
+    } else if (strcmp(type->valuestring, "wifi_remove") == 0) {
+        const cJSON *ssid = cJSON_GetObjectItemCaseSensitive(msg, "ssid");
+        if (cJSON_IsString(ssid)) sb_hal_wifi_remove(ssid->valuestring);
+        S.wifi_report_due = true;
     } else if (strcmp(type->valuestring, "app") == 0) {
         const cJSON *id = cJSON_GetObjectItemCaseSensitive(msg, "id");
         const cJSON *code = cJSON_GetObjectItemCaseSensitive(msg, "code");
@@ -361,6 +415,14 @@ static void build_view(const sb_time_t *now, bool time_known) {
         v->status[0] = '\0';
     }
 
+    v->wifi_screen = S.wifi_screen;
+    snprintf(v->wifi_name, sizeof(v->wifi_name), "%s", S.wifi_name);
+    snprintf(v->wifi_note, sizeof(v->wifi_note), "%s", S.wifi_note);
+    if (S.ui == UI_WIFI) {
+        sb_hal_wifi_list(&v->wifi);
+        v->net_count = S.wifi_screen == SB_WIFI_SCAN ? sb_hal_wifi_scan_results(v->nets, SB_MAX_NETS) : 0;
+    }
+
     if (S.ringer.state == SB_RINGER_RINGING) {
         v->mode = SB_MODE_RINGING;
     } else if (S.ui == UI_TALK) {
@@ -369,6 +431,8 @@ static void build_view(const sb_time_t *now, bool time_known) {
         v->mode = SB_MODE_APP;
     } else if (S.ui == UI_LAUNCHER) {
         v->mode = SB_MODE_LAUNCHER;
+    } else if (S.ui == UI_WIFI) {
+        v->mode = SB_MODE_WIFI;
     } else if (S.config.paired) {
         v->mode = SB_MODE_CLOCK;
     } else {
@@ -445,7 +509,8 @@ static void update_brightness(uint64_t now_ms) {
 }
 
 void sb_core_touch(void) {
-    S.wake_until = sb_hal_millis() + SB_WAKE_MS;
+    S.last_touch = sb_hal_millis(); /* screens stay open while someone uses them, also typing */
+    S.wake_until = S.last_touch + SB_WAKE_MS;
 }
 
 static void check_battery(uint64_t now_ms) {
@@ -523,6 +588,7 @@ void sb_core_tick(void) {
     handle_ring_event(sb_ringer_tick(&S.ringer, S.config.alarms, S.config.alarm_count, &S.now, S.time_known, now_ms));
     run_apps(now_ms);
     maybe_update();
+    report_wifi();
     run_voice(now_ms);
     run_plugins(now_ms);
     update_brightness(now_ms);
@@ -668,6 +734,7 @@ void sb_core_close_app(void) {
     sb_app_stop();
     S.ui = UI_CLOCK;
     S.app_error[0] = '\0';
+    S.wifi_note[0] = '\0';
 }
 
 void sb_core_app_tap(int x, int y) {
@@ -681,6 +748,103 @@ void sb_core_app_tap(int x, int y) {
     if (S.ui != UI_APP || !sb_app_running()) return;
     char err[160];
     if (!sb_app_tap(x, y, app_env(), err, sizeof(err))) app_failed(err);
+}
+
+/* ---- Wi-Fi screens */
+
+static void wifi_screen(sb_wifi_screen_t screen) {
+    S.wifi_screen = screen;
+    S.wifi_note[0] = '\0';
+    S.last_touch = sb_hal_millis();
+}
+
+static void wifi_note(sb_text_id_t id) {
+    snprintf(S.wifi_note, sizeof(S.wifi_note), "%s", sb_text(S.config.locale, id));
+}
+
+void sb_core_open_wifi(void) {
+    if (S.ringer.state == SB_RINGER_RINGING) return;
+    if (S.ui == UI_TALK) stop_voice();
+    if (S.ui == UI_PLUGIN) sb_plugins_close(S.open_plugin);
+    S.open_plugin = -1;
+    sb_app_stop();
+    S.ui = UI_WIFI;
+    wifi_screen(SB_WIFI_LIST);
+}
+
+void sb_core_wifi_back(void) {
+    if (S.ui != UI_WIFI) return;
+    switch (S.wifi_screen) {
+    case SB_WIFI_LIST: sb_core_close_app(); break;
+    case SB_WIFI_PASSWORD: wifi_screen(SB_WIFI_SCAN); break;
+    default: wifi_screen(SB_WIFI_LIST); break;
+    }
+}
+
+void sb_core_wifi_open_profile(int index) {
+    if (S.ui != UI_WIFI) return;
+    sb_wifi_list_t list;
+    sb_hal_wifi_list(&list);
+    if (index < 0 || index >= list.count) return;
+    snprintf(S.wifi_name, sizeof(S.wifi_name), "%s", list.names[index]);
+    wifi_screen(SB_WIFI_PROFILE);
+}
+
+void sb_core_wifi_use(void) {
+    if (S.ui != UI_WIFI || S.wifi_screen != SB_WIFI_PROFILE) return;
+    if (!sb_hal_wifi_use(S.wifi_name)) {
+        wifi_note(SB_TXT_WIFI_FAILED);
+        return;
+    }
+    S.wifi_report_due = true;
+    wifi_screen(SB_WIFI_LIST);
+}
+
+void sb_core_wifi_forget(void) {
+    if (S.ui != UI_WIFI || S.wifi_screen != SB_WIFI_PROFILE) return;
+    sb_hal_wifi_remove(S.wifi_name);
+    S.wifi_report_due = true;
+    wifi_screen(SB_WIFI_LIST);
+}
+
+void sb_core_wifi_scan(void) {
+    if (S.ui != UI_WIFI) return;
+    sb_wifi_list_t list;
+    sb_hal_wifi_list(&list);
+    if (list.count >= SB_MAX_WIFI) {
+        wifi_note(SB_TXT_WIFI_FULL);
+        return;
+    }
+    sb_hal_wifi_scan();
+    wifi_screen(SB_WIFI_SCAN);
+}
+
+void sb_core_wifi_pick(int index) {
+    if (S.ui != UI_WIFI || S.wifi_screen != SB_WIFI_SCAN) return;
+    sb_wifi_net_t nets[SB_MAX_NETS];
+    const int n = sb_hal_wifi_scan_results(nets, SB_MAX_NETS);
+    if (index < 0 || index >= n) return;
+    snprintf(S.wifi_name, sizeof(S.wifi_name), "%s", nets[index].name);
+    if (nets[index].locked) {
+        wifi_screen(SB_WIFI_PASSWORD);
+    } else {
+        sb_core_wifi_join(""); /* an open network needs no password */
+    }
+}
+
+void sb_core_wifi_join(const char *password) {
+    if (S.ui != UI_WIFI || !S.wifi_name[0]) return;
+    if (!wifi_valid(S.wifi_name, password)) {
+        wifi_note(SB_TXT_WIFI_SHORT);
+        return;
+    }
+    if (!sb_hal_wifi_save(S.wifi_name, password)) {
+        wifi_note(SB_TXT_WIFI_FULL);
+        return;
+    }
+    sb_hal_wifi_use(S.wifi_name);
+    S.wifi_report_due = true;
+    wifi_screen(SB_WIFI_LIST);
 }
 
 const sb_view_t *sb_core_view(void) {

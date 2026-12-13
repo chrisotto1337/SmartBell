@@ -160,11 +160,15 @@ A device keeps one WebSocket open to `/api/device/ws?id=<device id>`. The server
 | server → device | `{"type":"app","id","version","code"}` | Code of one approved app, after each config. |
 | device → server | `{"type":"status","battery","charging"}` | Battery in percent, after hello and when it changes by 5 or more. |
 | device → server | `{"type":"plugins","safeMode","plugins":[{"name","version","state","error"}]}` | Safe mode and the state of each plugin, when it changes. |
+| server → device | `{"type":"wifi_add","ssid","password"}` / `{"type":"wifi_remove","ssid"}` | Wi-Fi profiles from the app, sent before the config. The password travels only over this TLS connection; the server keeps it encrypted with `TOKEN_KEY`. |
+| device → server | `{"type":"wifi","profiles":[names],"active"}` | The clock's Wi-Fi profiles (names only, never passwords), after each config and after every change. |
 | device → server | `{"type":"ring","alarmId","event"}` | `started`, `resumed`, `snoozed`, `dismissed`, `timeout`. A one-time alarm is switched off after it rang. |
 | server → device | `{"type":"unpaired"}` | The device forgets its alarms and asks for a new code. |
 | server → device | `{"type":"error","code":"auth"}` | Wrong secret, the connection is closed. |
 
 Pairing: the owner types the code into the app. Ten wrong codes within 15 minutes block further tries. A parent can pair a clock for their kid.
+
+Wi-Fi: a clock keeps up to 10 profiles and uses the one chosen last, on the clock; it never switches by itself. The board stores them AES-256-GCM encrypted. The key comes from the chip's HMAC unit and a random secret the clock writes once into a free eFuse key block on its first start, so a copy of the flash alone reveals no password. Profiles can be added on the clock (list of networks nearby, on-screen keyboard) or in the app.
 
 The format of `config` is defined in `firmware/core/include/sb_config.h` and `server/src/devices.ts`. Both must change together.
 

@@ -31,7 +31,7 @@ Each time:
 6. In the status bar at the bottom (or with `Ctrl/Cmd+Shift+P`):
    - **ESP-IDF: Set Espressif Device Target** → `esp32s3`, via built-in USB-JTAG.
    - **ESP-IDF: Select Port to Use** → the board (macOS `/dev/cu.usbmodem…`, Windows `COM…`).
-   - **ESP-IDF: SDK Configuration Editor**, section **SmartBell**: Wi-Fi name, Wi-Fi password, server and time zone. Save. This lands in `sdkconfig`, which git ignores. Never commit it.
+   - **ESP-IDF: SDK Configuration Editor**, section **SmartBell**: server and time zone. Save. This lands in `sdkconfig`, which git ignores. Never commit it. Wi-Fi is set up on the clock itself (or in the app); a Wi-Fi name and password here are optional and only added as a profile.
 7. **ESP-IDF: Build, Flash and Monitor** (the flame icon). The first build takes several minutes.
 
 The board has only two buttons, **PWR** and **BOOT**, no RESET. If flashing says "port is busy", another program (such as a monitor still open) holds the port: close it. If flashing still does not start: hold **BOOT**, unplug and replug USB (with a battery, first switch off with a long press on **PWR**), release **BOOT**, flash again, then unplug and replug USB once.
@@ -46,6 +46,7 @@ esptool.py -p <port> read_flash 0 ALL factory-backup.bin
 
 ## What to check on the first boot
 
-- The time appears after Wi-Fi. Touch: tap the time; with no apps nothing opens yet, which is expected.
+- Without Wi-Fi the clock shows "Connecting" with a **Wi-Fi** button: pick your network and type the password on the keyboard. Later: tap the time, then **Wi-Fi**. Up to 10 networks; the clock uses the one chosen there.
+- On the first start the clock writes a random secret into a free eFuse key block (once, permanently; the log says `wrote the Wi-Fi key into eFuse`). Wi-Fi passwords are encrypted with it. Flashing over USB and the factory firmware keep working.
 - The serial monitor shows `CST9217 touch ready` and `AXP2101 ready`. If touch reacts mirrored, flip the axes in `touch.c`.
 - Without a deployed server the clock shows the time and stays offline. Pairing and alarms from the app need the server (`docs/SETUP.md`), then its host in the SmartBell settings.

@@ -72,7 +72,11 @@ Details: `plugins/README.de.md`.
 
 Siehe `docs/SPOTIFY.de.md`: eine Spotify-App mit Premium, dann die GitHub-Secrets `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` und `SMARTBELL_TOKEN_KEY`.
 
-## 7. Mit Claude reden (optional)
+## 7. WLAN aus der App (optional)
+
+WLAN lässt sich immer am Wecker selbst einrichten. Damit WLAN-Profile auch in der App hinzukommen, braucht der Server das GitHub-Secret `SMARTBELL_TOKEN_KEY` (32 zufällige Bytes als Base64, `openssl rand -base64 32`), denselben Schlüssel wie Spotify. Er verschlüsselt die Passwörter auf dem Server.
+
+## 8. Mit Claude reden (optional)
 
 Siehe `docs/AI.de.md`: das GitHub-Secret `ANTHROPIC_API_KEY` und die Berechtigung Workers AI am Cloudflare-API-Token. Es bleibt für jedes Mitglied aus, bis ein Familien-Admin es einschaltet.
 

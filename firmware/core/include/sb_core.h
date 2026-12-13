@@ -6,6 +6,7 @@
  */
 #include <stdbool.h>
 
+#include "sb_hal.h"
 #include "sb_types.h"
 
 #ifndef SB_FIRMWARE_VERSION
@@ -23,7 +24,15 @@ typedef enum {
     SB_MODE_LAUNCHER,   /* list of installed apps */
     SB_MODE_APP,        /* an app is on screen (or its error) */
     SB_MODE_TALK,       /* talking to Claude */
+    SB_MODE_WIFI,       /* Wi-Fi profiles */
 } sb_mode_t;
+
+typedef enum {
+    SB_WIFI_LIST,     /* saved profiles */
+    SB_WIFI_PROFILE,  /* one profile: connect or delete */
+    SB_WIFI_SCAN,     /* networks nearby */
+    SB_WIFI_PASSWORD, /* typing the password for a network */
+} sb_wifi_screen_t;
 
 #define SB_TALK_TEXT_LEN 400
 /** Recording stops by itself after this long. */
@@ -67,6 +76,12 @@ typedef struct {
     char talk_status[96];          /* what to do or what is happening */
     char talk_heard[160];          /* what Claude understood */
     char talk_text[SB_TALK_TEXT_LEN]; /* Claude's answer */
+    sb_wifi_screen_t wifi_screen;
+    sb_wifi_list_t wifi;           /* filled while the Wi-Fi screens are open */
+    int net_count;                 /* -1 while looking */
+    sb_wifi_net_t nets[SB_MAX_NETS];
+    char wifi_name[SB_WIFI_NAME_LEN]; /* the profile or network on screen */
+    char wifi_note[96];               /* a hint or an error */
 } sb_view_t;
 
 /** Loads identity and stored alarms. Call once at boot, before anything else. */
@@ -99,6 +114,18 @@ void sb_core_talk_press(void);
 void sb_core_talk_release(void);
 /** The board's answer to sb_hal_voice_stop. ok=false: network or server problem. */
 void sb_core_voice_result(uint32_t id, bool ok, const char *heard, const char *reply);
+/** Wi-Fi: profiles, networks nearby and the password, all on the clock. */
+void sb_core_open_wifi(void);
+void sb_core_wifi_back(void);
+void sb_core_wifi_open_profile(int index);
+void sb_core_wifi_use(void);    /* the profile on screen */
+void sb_core_wifi_forget(void); /* the profile on screen */
+void sb_core_wifi_scan(void);
+void sb_core_wifi_pick(int index); /* a network from the scan */
+void sb_core_wifi_join(const char *password); /* saves the picked network and connects */
+/** WPA needs at least this many characters. */
+#define SB_WIFI_PASS_MIN 8
+
 /** Runs code straight away without storing it (skin and app editor preview). */
 void sb_core_preview_app(const char *code);
 

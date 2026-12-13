@@ -21,6 +21,8 @@ import { getSkin, nameFor, visibleTo } from "../skins";
 import { readJson } from "./json";
 import { getAccount, spotifyConfigured, URI, type AlarmMusic } from "../spotify";
 import { devicePlugins, MAX_PLUGINS_PER_DEVICE, supportsPlugins, type PluginRow } from "../plugins";
+import { canEncrypt, encrypt } from "../crypto";
+import { MAX_WIFI, storedReport, validPassword, validSsid, wifiJson, wifiRows } from "../wifi";
 
 export const devices = new Hono<AppEnv>();
 
@@ -80,6 +82,7 @@ async function deviceJson(c: Context<AppEnv>, d: DeviceRow, owner: MemberRow) {
       statusAt: d.plugin_status_at,
     },
     battery: d.battery === null ? null : { percent: d.battery, charging: d.charging === 1, at: d.battery_at },
+    wifi: wifiJson(d, await wifiRows(c.env.DB, d.id), canEncrypt(c.env)),
   };
 }
 
@@ -297,6 +300,59 @@ devices.delete("/:id", async (c) => {
   if (!found) return c.json({ error: "not_found" }, 404);
   await c.env.DB.prepare("DELETE FROM devices WHERE id = ?").bind(found.device.id).run();
   await notifyDevice(c.env, found.device.id);
+  return c.json({ ok: true });
+});
+
+// ---- Wi-Fi profiles
+
+/** Adds a profile (or a new password for one). It reaches the clock when it is online. */
+devices.post("/:id/wifi", async (c) => {
+  const found = await loadDevice(c, c.req.param("id"));
+  if (!found) return c.json({ error: "not_found" }, 404);
+  if (!canEncrypt(c.env)) return c.json({ error: "wifi_unavailable" }, 503);
+  const body = await readJson<{ ssid?: unknown; password?: unknown }>(c);
+  if (!body || !validSsid(body.ssid) || !validPassword(body.password)) return c.json({ error: "invalid_input" }, 400);
+  const id = found.device.id;
+  const ssid = body.ssid;
+  const report = storedReport(found.device);
+  const rows = await wifiRows(c.env.DB, id);
+  const names = new Set([...(report?.profiles ?? []), ...rows.filter((r) => r.action === "add").map((r) => r.ssid)]);
+  for (const r of rows) if (r.action === "remove") names.delete(r.ssid);
+  if (!names.has(ssid) && names.size >= MAX_WIFI) return c.json({ error: "wifi_full" }, 409);
+  const password = await encrypt(c.env, body.password);
+  await c.env.DB.prepare(
+    `INSERT INTO wifi_profiles (device_id, ssid, action, password, sent_at, created_at) VALUES (?, ?, 'add', ?, NULL, ?)
+     ON CONFLICT (device_id, ssid) DO UPDATE SET action = 'add', password = excluded.password, sent_at = NULL`,
+  )
+    .bind(id, ssid, password, now())
+    .run();
+  await notifyDevice(c.env, id);
+  return c.json({ ok: true }, 201);
+});
+
+/** Removes a profile from the clock. Not the one it is using: that would cut it off. */
+devices.delete("/:id/wifi", async (c) => {
+  const found = await loadDevice(c, c.req.param("id"));
+  if (!found) return c.json({ error: "not_found" }, 404);
+  const ssid = c.req.query("ssid");
+  if (!validSsid(ssid)) return c.json({ error: "invalid_input" }, 400);
+  const id = found.device.id;
+  const report = storedReport(found.device);
+  if (report?.active === ssid) return c.json({ error: "wifi_active" }, 409);
+  const onClock = report?.profiles.includes(ssid) ?? false;
+  if (onClock) {
+    await c.env.DB.prepare(
+      `INSERT INTO wifi_profiles (device_id, ssid, action, password, sent_at, created_at) VALUES (?, ?, 'remove', NULL, NULL, ?)
+       ON CONFLICT (device_id, ssid) DO UPDATE SET action = 'remove', password = NULL, sent_at = NULL`,
+    )
+      .bind(id, ssid, now())
+      .run();
+    await notifyDevice(c.env, id);
+  } else {
+    // Never reached the clock: just forget it here.
+    const result = await c.env.DB.prepare("DELETE FROM wifi_profiles WHERE device_id = ? AND ssid = ?").bind(id, ssid).run();
+    if (result.meta.changes === 0) return c.json({ error: "not_found" }, 404);
+  }
   return c.json({ ok: true });
 });
 

@@ -7,7 +7,8 @@
   1. Installs Git and Python with winget, if they are missing.
   2. Installs ESP-IDF (Espressif's build tools) into C:\esp.
   3. Fetches SmartBell from GitHub (or updates it) and the third-party sources.
-  4. Asks once for Wi-Fi name and password. They stay on this computer only.
+  4. Asks for the server address. Wi-Fi is set up on the clock itself (or in the
+     app) and stored there encrypted; -NewWifi puts one Wi-Fi into this build.
   5. Finds the board on USB, saves its factory firmware once,
      builds SmartBell, flashes it and shows the clock's log.
 
@@ -208,7 +209,11 @@ if (Test-Path $wifiFile) {
         if ($line -match '^(CONFIG_SMARTBELL_\w+)="(.*)"$') { $settings[$Matches[1]] = $Matches[2] -replace '\\(.)', '$1' }
     }
 }
-if ($NewWifi -or -not $settings.ContainsKey("CONFIG_SMARTBELL_WIFI_SSID")) {
+# Wi-Fi lives on the clock, encrypted. Only -NewWifi puts one into this build: the
+# clock adds it as a profile and uses it. Later builds carry none and keep what is stored.
+$settings["CONFIG_SMARTBELL_WIFI_SSID"] = ""
+$settings["CONFIG_SMARTBELL_WIFI_PASSWORD"] = ""
+if ($NewWifi) {
     $ssid = Read-Host "      WLAN-Name (genau wie am Router, Gross- und Kleinschreibung beachten)"
     $secure = Read-Host "      WLAN-Passwort (wird nicht angezeigt)" -AsSecureString
     $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
@@ -223,12 +228,16 @@ if ($Server) {
     $entered = Read-Host "      SmartBell-Server, z. B. smartbell.<konto>.workers.dev (Enter = noch keiner)"
     $settings["CONFIG_SMARTBELL_SERVER"] = if ($entered) { $entered.Trim() -replace '^https?://', '' -replace '/.*$', '' } else { "smartbell.example.workers.dev" }
 }
-$text = "# Written by smartbell-windows.ps1. Contains your Wi-Fi password: never commit this file.`n"
+$text = "# Written by smartbell-windows.ps1. May contain a Wi-Fi password: never commit this file.`n"
 foreach ($key in "CONFIG_SMARTBELL_WIFI_SSID", "CONFIG_SMARTBELL_WIFI_PASSWORD", "CONFIG_SMARTBELL_SERVER") {
     $text += "$key=$(Kconfig $settings[$key])`n"
 }
 Write-Utf8NoBom $wifiFile $text
-Info "WLAN: $($settings['CONFIG_SMARTBELL_WIFI_SSID']), Server: $($settings['CONFIG_SMARTBELL_SERVER'])"
+if ($NewWifi) {
+    Info "WLAN fuer diesen Build: $($settings['CONFIG_SMARTBELL_WIFI_SSID']), Server: $($settings['CONFIG_SMARTBELL_SERVER'])"
+} else {
+    Info "Server: $($settings['CONFIG_SMARTBELL_SERVER']). WLAN richtest du am Wecker ein (antippen, WLAN)."
+}
 Info "Gespeichert nur auf diesem Rechner in $wifiFile"
 
 # ---------------------------------------------------------------------------

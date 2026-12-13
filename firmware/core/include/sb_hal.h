@@ -48,6 +48,41 @@ bool sb_hal_battery(int *percent, bool *charging);
  *  only calls this when no alarm is due soon. Boards without updates ignore it. */
 void sb_hal_ota_start(const char *url);
 
+/* ---- Wi-Fi profiles. The board keeps names and passwords (encrypted where it can);
+ *  the core only ever sees names. The clock uses the profile that was chosen last,
+ *  it never switches by itself. */
+#define SB_MAX_WIFI 10
+#define SB_WIFI_NAME_LEN 33 /* 32 bytes, the Wi-Fi maximum */
+#define SB_WIFI_PASS_LEN 65 /* 64 bytes, the WPA maximum */
+#define SB_MAX_NETS 12
+
+typedef enum { SB_WIFI_OFF, SB_WIFI_CONNECTING, SB_WIFI_CONNECTED } sb_wifi_link_t;
+
+typedef struct {
+    int count;
+    char names[SB_MAX_WIFI][SB_WIFI_NAME_LEN];
+    int active; /* index of the chosen profile, -1 if none */
+    sb_wifi_link_t link;
+} sb_wifi_list_t;
+
+typedef struct {
+    char name[SB_WIFI_NAME_LEN];
+    int rssi;
+    bool locked; /* needs a password */
+} sb_wifi_net_t;
+
+void sb_hal_wifi_list(sb_wifi_list_t *out);
+/** Adds a profile or changes its password. False if the list is full. */
+bool sb_hal_wifi_save(const char *name, const char *password);
+/** Removing the chosen profile disconnects. */
+bool sb_hal_wifi_remove(const char *name);
+/** Chooses this profile and connects to it. */
+bool sb_hal_wifi_use(const char *name);
+/** Starts looking for networks in the background. */
+void sb_hal_wifi_scan(void);
+/** Networks found by the last scan, strongest first. -1 while still looking. */
+int sb_hal_wifi_scan_results(sb_wifi_net_t *out, int max);
+
 /* ---- Voice: push-to-talk with Claude, through the server (docs/AI.md). */
 typedef struct {
     uint32_t id;           /* echoed back in sb_core_voice_result */

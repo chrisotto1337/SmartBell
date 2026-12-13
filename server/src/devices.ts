@@ -26,6 +26,8 @@ export interface DeviceRow {
   battery_at: number | null;
   plugin_status: string | null;
   plugin_status_at: number | null;
+  wifi: string | null;
+  wifi_at: number | null;
 }
 
 export interface AlarmRow {
