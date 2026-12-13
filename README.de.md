@@ -12,6 +12,7 @@ Meilensteine 1 bis 4 sind gebaut: Familien, Anmeldung mit Face ID, Wecker per Co
 
 ## Dokumentation
 
+- Projektseite mit der öffentlichen Galerie: `/welcome/` auf der ausgerollten Adresse
 - [Architektur](docs/ARCHITECTURE.de.md)
 - [Fahrplan](docs/ROADMAP.de.md)
 - [Einrichtung: GitHub und Cloudflare](docs/SETUP.de.md)

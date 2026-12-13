@@ -9,6 +9,7 @@ const de = {
   "login.text": "Melde dich mit Face ID oder Touch ID an.",
   "login.button": "Anmelden",
   "login.noAccount": "Noch kein Zugang? Lass dir von deinen Eltern eine Einladung schicken.",
+  "login.about": "Was ist SmartBell?",
 
   "invite.title": "Hallo {nickname}!",
   "invite.text": "Du bist zur Familie {family} eingeladen. Leg jetzt deinen Zugang an, dann meldest du dich ab sofort mit Face ID an.",
@@ -306,6 +307,7 @@ const en: Record<Key, string> = {
   "login.text": "Sign in with Face ID or Touch ID.",
   "login.button": "Sign in",
   "login.noAccount": "No access yet? Ask your parents to send you an invitation.",
+  "login.about": "What is SmartBell?",
 
   "invite.title": "Hi {nickname}!",
   "invite.text": "You are invited to the {family} family. Set up your access now, and from then on you sign in with Face ID.",

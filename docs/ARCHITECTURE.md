@@ -57,7 +57,7 @@ flowchart LR
 | Simulator | The firmware core and LVGL UI compiled to WebAssembly with zig | One codebase for device and browser. Built with `make -C firmware sim`. |
 | Server | Cloudflare Workers, Durable Objects, D1, R2 | Same platform as DoorSign. Deployed from GitHub, never from a laptop. |
 | App | PWA (installable web app) | Same approach as DoorSign. Works on iPhone and iPad. |
-| Website | Static site on Cloudflare Pages | Describes the project, shows the public gallery. |
+| Website | Static page served by the same Worker at `/welcome/` | Describes the project, shows the public gallery (`/api/public/gallery`, nicknames only) with the real clock as preview. |
 
 ## 4. Domain model
 

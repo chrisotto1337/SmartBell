@@ -10,7 +10,7 @@ export default defineConfig({
   build: {
     target: "es2022",
     rollupOptions: {
-      input: { app: "index.html", sim: "sim/index.html" },
+      input: { app: "index.html", sim: "sim/index.html", welcome: "welcome/index.html" },
     },
   },
 });

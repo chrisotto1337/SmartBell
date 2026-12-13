@@ -57,7 +57,7 @@ flowchart LR
 | Simulator | Der Firmware-Kern und die LVGL-Oberfläche, mit zig zu WebAssembly kompiliert | Ein Code für Gerät und Browser. Gebaut mit `make -C firmware sim`. |
 | Server | Cloudflare Workers, Durable Objects, D1, R2 | Gleiche Plattform wie DoorSign. Ausgerollt über GitHub, nie vom eigenen Rechner. |
 | App | PWA (installierbare Web-App) | Gleicher Weg wie bei DoorSign. Läuft auf iPhone und iPad. |
-| Projektseite | Statische Seite auf Cloudflare Pages | Beschreibt das Projekt, zeigt die öffentliche Galerie. |
+| Projektseite | Statische Seite vom selben Worker unter `/welcome/` | Beschreibt das Projekt, zeigt die öffentliche Galerie (`/api/public/gallery`, nur Spitznamen) mit dem echten Wecker als Vorschau. |
 
 ## 4. Datenmodell
 

@@ -12,6 +12,7 @@ Milestones 1 to 4 are built: families, login with Face ID, connecting a clock wi
 
 ## Documentation
 
+- Website with the public gallery: `/welcome/` on the deployed address
 - [Architecture](docs/ARCHITECTURE.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Setup: GitHub and Cloudflare](docs/SETUP.md)
