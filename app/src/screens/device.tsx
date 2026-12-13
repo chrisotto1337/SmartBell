@@ -1,0 +1,265 @@
+import { useEffect, useRef, useState } from "preact/hooks";
+import { api, type Alarm, type AlarmInput, type Device, type Sound } from "../api";
+import { daysText, t } from "../i18n";
+import { go } from "../router";
+import { previewSound } from "../sim/audio";
+import { Field, Notice, Screen, useAction } from "../ui";
+
+const SOUNDS: Sound[] = ["chime", "birds", "beep"];
+const SNOOZE = [5, 9, 10, 15];
+
+export function DeviceScreen({ id }: { id: string }) {
+  const [device, setDevice] = useState<Device | null>(null);
+  const [alarms, setAlarms] = useState<Alarm[]>([]);
+  const [editing, setEditing] = useState<Alarm | "new" | null>(null);
+  const [name, setName] = useState("");
+  const action = useAction();
+
+  const load = () =>
+    api.device(id).then((r) => {
+      setDevice(r.device);
+      setAlarms(r.alarms);
+      setName(r.device.name);
+    });
+  useEffect(() => {
+    load().catch(action.setError);
+    const timer = setInterval(() => void load().catch(() => {}), 15000);
+    return () => clearInterval(timer);
+  }, [id]);
+
+  if (!device) {
+    return (
+      <Screen>
+        <a href="#/" class="back">{t("family.back")}</a>
+        <Notice error={action.error} />
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen>
+      <a href="#/" class="back">{t("family.back")}</a>
+      <header class="device-head">
+        <h1>{device.name}</h1>
+        <p class="clock-row quiet">
+          <span class={device.online ? "dot dot-on" : "dot"} aria-hidden="true" />
+          {device.owner.nickname}, {device.online ? t("clocks.online") : t("clocks.offline")}
+        </p>
+      </header>
+
+      <section>
+        <h2>{t("device.alarms")}</h2>
+        {alarms.length === 0 && <p class="quiet">{t("device.noAlarms")}</p>}
+        <ul class="rows">
+          {alarms.map((a) => (
+            <li key={a.id} class={a.enabled ? "alarm" : "alarm alarm-off"}>
+              <button class="alarm-main" onClick={() => setEditing(a)}>
+                <span class="alarm-time">{a.time}</span>
+                <span class="alarm-meta">
+                  {daysText(a.days)}
+                  {a.label && <span class="block">{a.label}</span>}
+                </span>
+              </button>
+              <label class="switch">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  aria-label={`${a.time} ${t("alarm.on")}`}
+                  checked={a.enabled}
+                  onChange={(e) => {
+                    const enabled = e.currentTarget.checked;
+                    setAlarms(alarms.map((x) => (x.id === a.id ? { ...x, enabled } : x)));
+                    action.run(async () => {
+                      await api.updateAlarm(id, a.id, { enabled });
+                    });
+                  }}
+                />
+                <span aria-hidden="true" />
+              </label>
+            </li>
+          ))}
+        </ul>
+        {alarms.length < 16 && (
+          <button class="primary add" onClick={() => setEditing("new")}>
+            {t("device.add")}
+          </button>
+        )}
+        <Notice error={action.error} />
+      </section>
+
+      <section>
+        <h2>{t("device.settings")}</h2>
+        <form
+          class="form inline-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            action.run(async () => {
+              await api.renameDevice(id, name.trim());
+              await load();
+            });
+          }}
+        >
+          <Field label={t("pair.name")}>
+            {(p) => <input {...p} required maxLength={40} value={name} onInput={(e) => setName(e.currentTarget.value)} />}
+          </Field>
+          <button class="secondary" disabled={name.trim() === device.name}>
+            {t("device.rename")}
+          </button>
+        </form>
+        {device.firmware && <p class="quiet">{t("device.version", { version: device.firmware })}</p>}
+        <button
+          class="text danger"
+          onClick={() =>
+            confirm(t("device.unpairConfirm")) &&
+            action.run(async () => {
+              await api.unpair(id);
+              go("/");
+            })
+          }
+        >
+          {t("device.unpair")}
+        </button>
+      </section>
+
+      {editing && (
+        <AlarmEditor
+          alarm={editing === "new" ? null : editing}
+          onClose={() => setEditing(null)}
+          onSave={async (input) => {
+            if (editing === "new") await api.addAlarm(id, input);
+            else await api.updateAlarm(id, editing.id, input);
+            await load();
+          }}
+          onDelete={
+            editing === "new"
+              ? undefined
+              : async () => {
+                  await api.deleteAlarm(id, editing.id);
+                  await load();
+                }
+          }
+        />
+      )}
+    </Screen>
+  );
+}
+
+function AlarmEditor({
+  alarm,
+  onClose,
+  onSave,
+  onDelete,
+}: {
+  alarm: Alarm | null;
+  onClose: () => void;
+  onSave: (input: AlarmInput) => Promise<void>;
+  onDelete?: () => Promise<void>;
+}) {
+  const [time, setTime] = useState(alarm?.time ?? "07:00");
+  const [days, setDays] = useState(alarm?.days ?? 0x1f);
+  const [label, setLabel] = useState(alarm?.label ?? "");
+  const [sound, setSound] = useState<Sound>(alarm?.sound ?? "chime");
+  const [snooze, setSnooze] = useState(alarm?.snooze ?? 9);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const { busy, error, run } = useAction();
+  const longNames = t("days.long").split(",");
+  const shortNames = t("days.short").split(",");
+
+  useEffect(() => dialog.current?.showModal(), []);
+  const close = () => dialog.current?.close();
+
+  return (
+    <dialog ref={dialog} class="sheet editor" onClose={onClose}>
+      <form
+        class="form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          run(async () => {
+            await onSave({ time, days, label, sound, snooze, enabled: alarm?.enabled ?? true });
+            close();
+          });
+        }}
+      >
+        <h2>{alarm ? t("alarm.edit") : t("alarm.new")}</h2>
+
+        <Field label={t("alarm.time")}>
+          {(p) => <input {...p} type="time" class="time-input" required value={time} onInput={(e) => setTime(e.currentTarget.value)} />}
+        </Field>
+
+        <fieldset class="days">
+          <legend>{t("alarm.days")}</legend>
+          <div class="day-chips">
+            {shortNames.map((short, i) => (
+              <label key={short} class="chip">
+                <input
+                  type="checkbox"
+                  aria-label={longNames[i]}
+                  checked={(days & (1 << i)) !== 0}
+                  onChange={() => setDays(days ^ (1 << i))}
+                />
+                <span>{short}</span>
+              </label>
+            ))}
+          </div>
+          <div class="presets">
+            <button type="button" class="text" onClick={() => setDays(0x1f)}>{t("alarm.schooldays")}</button>
+            <button type="button" class="text" onClick={() => setDays(0x7f)}>{t("alarm.everyday")}</button>
+          </div>
+          <small class="quiet">{days === 0 ? t("alarm.daysHint") : daysText(days)}</small>
+        </fieldset>
+
+        <Field label={t("alarm.label")} hint={t("alarm.labelHint")}>
+          {(p) => <input {...p} maxLength={30} value={label} onInput={(e) => setLabel(e.currentTarget.value)} />}
+        </Field>
+
+        <fieldset class="segmented">
+          <legend>{t("alarm.sound")}</legend>
+          {SOUNDS.map((s) => (
+            <label key={s}>
+              <input
+                type="radio"
+                name="sound"
+                checked={sound === s}
+                onChange={() => {
+                  setSound(s);
+                  previewSound(s);
+                }}
+              />
+              <span>{t(`sound.${s}`)}</span>
+            </label>
+          ))}
+        </fieldset>
+
+        <fieldset class="segmented">
+          <legend>{t("alarm.snooze")}</legend>
+          {SNOOZE.map((m) => (
+            <label key={m}>
+              <input type="radio" name="snooze" checked={snooze === m} onChange={() => setSnooze(m)} />
+              <span>{t("alarm.snoozeMinutes", { count: m })}</span>
+            </label>
+          ))}
+        </fieldset>
+
+        <button class="primary" disabled={busy}>{t("alarm.save")}</button>
+        <Notice error={error} />
+        <div class="editor-actions">
+          <button type="button" class="text" onClick={close}>{t("alarm.cancel")}</button>
+          {onDelete && (
+            <button
+              type="button"
+              class="text danger"
+              onClick={() =>
+                run(async () => {
+                  await onDelete();
+                  close();
+                })
+              }
+            >
+              {t("alarm.delete")}
+            </button>
+          )}
+        </div>
+      </form>
+    </dialog>
+  );
+}

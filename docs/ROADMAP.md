@@ -11,7 +11,7 @@ Repository structure, CI, server on Cloudflare with database, families, members 
 
 **Done when:** the family admin creates the family, invites three members, each logs in with Face ID on their own iPhone or iPad and sees only their own profile.
 
-### M2 Simulator and alarm core
+### M2 Simulator and alarm core (built)
 The device UI (round, 466 × 466) running in the browser. The simulator pairs like a real device, with a code. Alarms per weekday, set in the app.
 
 **Done when:** a member sets an alarm in the app and their simulator rings at that time.

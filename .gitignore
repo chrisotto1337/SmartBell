@@ -20,3 +20,7 @@ secrets.h
 .vscode/
 .idea/
 server/wrangler.deploy.json
+
+# Simulator build output
+app/public/sim/smartbell.wasm
+firmware/build/

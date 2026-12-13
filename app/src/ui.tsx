@@ -10,7 +10,10 @@ export function Dial({ caption }: { caption?: string }) {
     const id = setInterval(() => setTime(new Date()), 1000);
     return () => clearInterval(id);
   }, []);
-  const parts = new Intl.DateTimeFormat(locale.value, { hour: "numeric", minute: "2-digit" }).formatToParts(time);
+  const parts = new Intl.DateTimeFormat(locale.value, {
+    hour: locale.value === "de" ? "2-digit" : "numeric",
+    minute: "2-digit",
+  }).formatToParts(time);
   const hhmm = parts.filter((p) => p.type !== "dayPeriod").map((p) => p.value).join("").trim();
   const period = parts.find((p) => p.type === "dayPeriod")?.value;
   const day = new Intl.DateTimeFormat(locale.value, { weekday: "long", day: "numeric", month: "long" }).format(time);

@@ -11,7 +11,7 @@ Aufbau des Repositorys, CI, Server auf Cloudflare mit Datenbank, Familien, Mitgl
 
 **Fertig, wenn:** der Familien-Admin die Familie anlegt, drei Mitglieder einlädt und sich jedes mit Face ID auf seinem eigenen iPhone oder iPad anmeldet und nur sein eigenes Profil sieht.
 
-### M2 Simulator und Wecker-Kern
+### M2 Simulator und Wecker-Kern (gebaut)
 Die Geräteoberfläche (rund, 466 × 466) läuft im Browser. Der Simulator wird wie ein echtes Gerät mit einem Code gekoppelt. Weckzeiten pro Wochentag, eingestellt in der App.
 
 **Fertig, wenn:** ein Mitglied in der App eine Weckzeit einstellt und sein Simulator zu dieser Zeit klingelt.

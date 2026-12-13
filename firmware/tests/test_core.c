@@ -1,0 +1,330 @@
+/*
+ * Host tests for the SmartBell core. Run with `make -C firmware test`.
+ * The most important property: the alarm rings, also without network.
+ */
+#include <stdio.h>
+#include <string.h>
+
+#include "fake_hal.h"
+#include "sb_alarm.h"
+#include "sb_config.h"
+#include "sb_core.h"
+
+static int failures = 0, checks = 0;
+#define CHECK(cond)                                                                                                    \
+    do {                                                                                                               \
+        checks++;                                                                                                      \
+        if (!(cond)) {                                                                                                 \
+            failures++;                                                                                                \
+            printf("  FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond);                                                   \
+        }                                                                                                              \
+    } while (0)
+#define CHECK_STR(a, b) CHECK(strcmp((a), (b)) == 0)
+#define TEST(name) static void name(void)
+#define RUN(name)                                                                                                      \
+    do {                                                                                                               \
+        printf("%s\n", #name);                                                                                         \
+        fake_reset();                                                                                                  \
+        name();                                                                                                        \
+    } while (0)
+
+#define MON 1
+#define TUE 2
+#define FRI 5
+#define SAT 6
+#define WEEKDAYS 0x1f
+
+static sb_alarm_t alarm(const char *id, int h, int m, sb_days_t days) {
+    sb_alarm_t a = {0};
+    snprintf(a.id, sizeof(a.id), "%s", id);
+    a.hour = (uint8_t)h;
+    a.minute = (uint8_t)m;
+    a.days = days;
+    a.enabled = true;
+    a.snooze_minutes = 9;
+    snprintf(a.sound, sizeof(a.sound), "chime");
+    return a;
+}
+
+static sb_time_t at(int day, int wday, int h, int m) {
+    return (sb_time_t){2026, 12, day, wday, h, m, 0};
+}
+
+/* ---- Pure alarm logic */
+
+TEST(minute_key_counts_minutes_across_days) {
+    sb_time_t a = {2026, 12, 31, 4, 23, 59, 0};
+    sb_time_t b = {2027, 1, 1, 5, 0, 0, 0};
+    CHECK(sb_minute_key(&b) - sb_minute_key(&a) == 1);
+}
+
+TEST(matches_respects_weekdays_and_enabled) {
+    sb_alarm_t a = alarm("a", 6, 45, WEEKDAYS);
+    sb_time_t mon = at(7, MON, 6, 45), sat = at(12, SAT, 6, 45);
+    CHECK(sb_alarm_matches(&a, &mon));
+    CHECK(!sb_alarm_matches(&a, &sat));
+    a.enabled = false;
+    CHECK(!sb_alarm_matches(&a, &mon));
+    sb_alarm_t once = alarm("o", 6, 45, 0);
+    CHECK(sb_alarm_matches(&once, &sat));
+}
+
+TEST(minutes_until_finds_the_next_ring) {
+    sb_alarm_t a = alarm("a", 6, 45, WEEKDAYS);
+    sb_time_t mon_early = at(7, MON, 6, 0);
+    CHECK(sb_alarm_minutes_until(&a, &mon_early) == 45);
+    sb_time_t mon_late = at(7, MON, 7, 0);
+    CHECK(sb_alarm_minutes_until(&a, &mon_late) == 1440 - 15);
+    sb_time_t fri_late = at(11, FRI, 7, 0); /* next ring is Monday */
+    CHECK(sb_alarm_minutes_until(&a, &fri_late) == 3 * 1440 - 15);
+    sb_alarm_t once = alarm("o", 6, 45, 0);
+    CHECK(sb_alarm_minutes_until(&once, &mon_late) == 1440 - 15);
+    once.enabled = false;
+    CHECK(sb_alarm_minutes_until(&once, &mon_late) == -1);
+}
+
+TEST(next_picks_the_soonest_alarm) {
+    sb_alarm_t list[] = {alarm("late", 9, 0, 0x7f), alarm("early", 6, 30, 0x7f), alarm("off", 6, 0, 0x7f)};
+    list[2].enabled = false;
+    sb_time_t now = at(7, MON, 5, 0);
+    int minutes = 0;
+    CHECK(sb_alarm_next(list, 3, &now, &minutes) == 1);
+    CHECK(minutes == 90);
+}
+
+/* ---- Ringer */
+
+TEST(ringer_fires_once_per_minute) {
+    sb_ringer_t r;
+    sb_ringer_init(&r);
+    sb_alarm_t a = alarm("a", 6, 45, WEEKDAYS);
+    sb_time_t now = at(7, MON, 6, 45);
+    CHECK(sb_ringer_tick(&r, &a, 1, &now, true, 0) == SB_RING_STARTED);
+    CHECK(sb_ringer_dismiss(&r) == SB_RING_DISMISSED);
+    now.second = 30;
+    CHECK(sb_ringer_tick(&r, &a, 1, &now, true, 30000) == SB_RING_NONE);
+    sb_time_t tomorrow = at(8, TUE, 6, 45);
+    CHECK(sb_ringer_tick(&r, &a, 1, &tomorrow, true, 86400000) == SB_RING_STARTED);
+}
+
+TEST(ringer_snooze_rings_again) {
+    sb_ringer_t r;
+    sb_ringer_init(&r);
+    sb_alarm_t a = alarm("a", 6, 45, WEEKDAYS);
+    a.snooze_minutes = 5;
+    sb_time_t now = at(7, MON, 6, 45);
+    CHECK(sb_ringer_tick(&r, &a, 1, &now, true, 1000) == SB_RING_STARTED);
+    CHECK(sb_ringer_snooze(&r, 2000) == SB_RING_SNOOZED);
+    now.minute = 49;
+    CHECK(sb_ringer_tick(&r, &a, 1, &now, true, 2000 + 4 * 60000) == SB_RING_NONE);
+    now.minute = 50;
+    CHECK(sb_ringer_tick(&r, &a, 1, &now, true, 2000 + 5 * 60000) == SB_RING_RESUMED);
+    CHECK(r.state == SB_RINGER_RINGING);
+}
+
+TEST(ringer_gives_up_after_timeout) {
+    sb_ringer_t r;
+    sb_ringer_init(&r);
+    sb_alarm_t a = alarm("a", 6, 45, WEEKDAYS);
+    sb_time_t now = at(7, MON, 6, 45);
+    CHECK(sb_ringer_tick(&r, &a, 1, &now, true, 0) == SB_RING_STARTED);
+    now.minute = 54;
+    CHECK(sb_ringer_tick(&r, &a, 1, &now, true, SB_RING_TIMEOUT_MS - 1) == SB_RING_NONE);
+    now.minute = 55;
+    CHECK(sb_ringer_tick(&r, &a, 1, &now, true, SB_RING_TIMEOUT_MS) == SB_RING_TIMEOUT);
+    CHECK(r.state == SB_RINGER_IDLE);
+}
+
+TEST(ringer_never_rings_without_known_time) {
+    sb_ringer_t r;
+    sb_ringer_init(&r);
+    sb_alarm_t a = alarm("a", 0, 0, 0x7f);
+    sb_time_t unknown = {0};
+    CHECK(sb_ringer_tick(&r, &a, 1, &unknown, false, 0) == SB_RING_NONE);
+}
+
+TEST(second_alarm_while_ringing_does_not_interrupt) {
+    sb_ringer_t r;
+    sb_ringer_init(&r);
+    sb_alarm_t list[] = {alarm("a", 6, 45, 0x7f), alarm("b", 6, 46, 0x7f)};
+    sb_time_t now = at(7, MON, 6, 45);
+    CHECK(sb_ringer_tick(&r, list, 2, &now, true, 0) == SB_RING_STARTED);
+    now.minute = 46;
+    CHECK(sb_ringer_tick(&r, list, 2, &now, true, 60000) == SB_RING_NONE);
+    CHECK_STR(r.alarm.id, "a");
+    CHECK(sb_ringer_dismiss(&r) == SB_RING_DISMISSED);
+    /* b was remembered as fired in that minute, it does not start late. */
+    CHECK(sb_ringer_tick(&r, list, 2, &now, true, 61000) == SB_RING_NONE);
+}
+
+/* ---- Config JSON */
+
+TEST(config_roundtrip) {
+    const char *json = "{\"owner\":\"Blitz\",\"locale\":\"en\",\"version\":42,\"alarms\":["
+                       "{\"id\":\"a1\",\"time\":\"06:45\",\"days\":31,\"enabled\":true,\"snooze\":99,"
+                       "\"sound\":\"birds\",\"label\":\"Schule\"},"
+                       "{\"id\":\"bad\",\"time\":\"25:00\"},"
+                       "{\"time\":\"07:00\"},"
+                       "{\"id\":\"a2\",\"time\":\"09:30\",\"enabled\":false}]}";
+    sb_config_t c;
+    CHECK(sb_config_parse(json, &c));
+    CHECK(c.paired);
+    CHECK_STR(c.owner, "Blitz");
+    CHECK(c.locale == SB_LOCALE_EN);
+    CHECK(c.version == 42);
+    CHECK(c.alarm_count == 2);
+    CHECK(c.alarms[0].hour == 6 && c.alarms[0].minute == 45 && c.alarms[0].days == 31);
+    CHECK(c.alarms[0].snooze_minutes == 30);
+    CHECK_STR(c.alarms[0].sound, "birds");
+    CHECK(!c.alarms[1].enabled);
+    CHECK_STR(c.alarms[1].sound, "chime");
+
+    char out[4096];
+    CHECK(sb_config_to_json(&c, out, sizeof(out)));
+    sb_config_t again;
+    CHECK(sb_config_parse(out, &again));
+    CHECK(memcmp(&c, &again, sizeof(c)) == 0);
+    CHECK(!sb_config_parse("not json", &again));
+}
+
+/* ---- Core: the whole device without a screen */
+
+static void config_message(const char *alarms) {
+    char msg[2048];
+    snprintf(msg, sizeof(msg), "{\"type\":\"config\",\"config\":{\"owner\":\"Blitz\",\"locale\":\"de\",\"version\":7,"
+                               "\"alarms\":[%s]}}",
+             alarms);
+    sb_core_net_message(msg);
+}
+
+TEST(core_creates_identity_and_says_hello) {
+    sb_core_init();
+    const char *id = sb_core_device_id();
+    CHECK(strlen(id) == 36 && id[14] == '4');
+    CHECK(sb_core_view()->mode == SB_MODE_CONNECTING);
+    sb_core_net_state(true);
+    CHECK(strstr(fake_last_sent(), "\"type\":\"hello\"") != NULL);
+    CHECK(strstr(fake_last_sent(), id) != NULL);
+    /* Same identity after a reboot. */
+    char before[40];
+    snprintf(before, sizeof(before), "%s", id);
+    FAKE.random_seed = 99;
+    sb_core_init();
+    CHECK_STR(sb_core_device_id(), before);
+}
+
+TEST(core_pairing_then_config) {
+    fake_set_time(2026, 12, 7, MON, 20, 0, 0);
+    sb_core_init();
+    sb_core_net_state(true);
+    sb_core_net_message("{\"type\":\"pairing\",\"code\":\"482913\"}");
+    sb_core_tick();
+    CHECK(sb_core_view()->mode == SB_MODE_PAIRING);
+    CHECK_STR(sb_core_view()->code, "482913");
+    config_message("{\"id\":\"a1\",\"time\":\"06:45\",\"days\":31}");
+    sb_core_tick();
+    CHECK(sb_core_view()->mode == SB_MODE_CLOCK);
+    CHECK_STR(sb_core_view()->owner, "Blitz");
+    CHECK_STR(sb_core_view()->time, "20:00");
+    CHECK_STR(sb_core_view()->date, "Montag, 7. Dezember");
+    CHECK_STR(sb_core_view()->next, "Wecker morgen um 06:45");
+}
+
+TEST(core_rings_offline_after_reboot) {
+    fake_set_time(2026, 12, 7, MON, 6, 44, 0);
+    sb_core_init();
+    sb_core_net_state(true);
+    config_message("{\"id\":\"a1\",\"time\":\"06:45\",\"days\":31,\"sound\":\"birds\",\"label\":\"Schule\"}");
+
+    /* Power cut, Wi-Fi gone. */
+    sb_core_init();
+    sb_core_net_state(false);
+    sb_core_tick();
+    CHECK(!FAKE.audio_on);
+    CHECK_STR(sb_core_view()->next, "Wecker heute um 06:45");
+    fake_advance_ms(60000);
+    sb_core_tick();
+    CHECK(FAKE.audio_on);
+    CHECK_STR(FAKE.sound, "birds");
+    CHECK(sb_core_view()->mode == SB_MODE_RINGING);
+    CHECK_STR(sb_core_view()->ring_title, "Schule");
+
+    sb_core_snooze();
+    sb_core_tick();
+    CHECK(!FAKE.audio_on);
+    CHECK_STR(sb_core_view()->snooze, "Schlummert bis 06:54");
+    fake_advance_ms(9 * 60000);
+    sb_core_tick();
+    CHECK(FAKE.audio_on);
+    sb_core_dismiss();
+    sb_core_tick();
+    CHECK(!FAKE.audio_on);
+    CHECK(sb_core_view()->mode == SB_MODE_CLOCK);
+}
+
+TEST(core_once_alarm_switches_off_and_stays_off) {
+    fake_set_time(2026, 12, 7, MON, 7, 0, 0);
+    sb_core_init();
+    config_message("{\"id\":\"once\",\"time\":\"07:00\",\"days\":0}");
+    sb_core_tick();
+    CHECK(FAKE.audio_on);
+    sb_core_dismiss();
+    CHECK(strstr(fake_last_sent(), "\"event\":\"dismissed\"") != NULL);
+    sb_core_init(); /* reboot: the stored config has it switched off */
+    fake_set_time(2026, 12, 8, TUE, 7, 0, 0);
+    sb_core_tick();
+    CHECK(!FAKE.audio_on);
+    CHECK_STR(sb_core_view()->next, "Kein Wecker gestellt");
+}
+
+TEST(core_unpair_forgets_alarms) {
+    fake_set_time(2026, 12, 7, MON, 7, 0, 0);
+    sb_core_init();
+    config_message("{\"id\":\"a1\",\"time\":\"07:00\",\"days\":127}");
+    sb_core_net_message("{\"type\":\"unpaired\"}");
+    sb_core_tick();
+    CHECK(sb_core_view()->mode == SB_MODE_CONNECTING);
+    CHECK(!FAKE.audio_on);
+    CHECK(strstr(fake_last_sent(), "\"type\":\"hello\"") != NULL);
+}
+
+TEST(core_ignores_garbage_messages) {
+    sb_core_init();
+    sb_core_net_message("");
+    sb_core_net_message("{");
+    sb_core_net_message("{\"type\":42}");
+    sb_core_net_message("{\"type\":\"config\",\"config\":\"nope\"}");
+    sb_core_tick();
+    CHECK(sb_core_view()->mode == SB_MODE_CONNECTING);
+}
+
+TEST(core_shows_dashes_without_time) {
+    FAKE.time_known = false;
+    sb_core_init();
+    config_message("{\"id\":\"a1\",\"time\":\"00:00\",\"days\":127}");
+    sb_core_tick();
+    CHECK_STR(sb_core_view()->time, "--:--");
+    CHECK(!FAKE.audio_on);
+}
+
+int main(void) {
+    RUN(minute_key_counts_minutes_across_days);
+    RUN(matches_respects_weekdays_and_enabled);
+    RUN(minutes_until_finds_the_next_ring);
+    RUN(next_picks_the_soonest_alarm);
+    RUN(ringer_fires_once_per_minute);
+    RUN(ringer_snooze_rings_again);
+    RUN(ringer_gives_up_after_timeout);
+    RUN(ringer_never_rings_without_known_time);
+    RUN(second_alarm_while_ringing_does_not_interrupt);
+    RUN(config_roundtrip);
+    RUN(core_creates_identity_and_says_hello);
+    RUN(core_pairing_then_config);
+    RUN(core_rings_offline_after_reboot);
+    RUN(core_once_alarm_switches_off_and_stays_off);
+    RUN(core_unpair_forgets_alarms);
+    RUN(core_ignores_garbage_messages);
+    RUN(core_shows_dashes_without_time);
+    printf("\n%d checks, %d failed\n", checks, failures);
+    return failures ? 1 : 0;
+}

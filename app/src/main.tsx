@@ -8,6 +8,8 @@ import { route } from "./router";
 import { InviteScreen, LoginScreen, SetupScreen } from "./screens/auth";
 import { FamilyScreen } from "./screens/family";
 import { HomeScreen } from "./screens/home";
+import { DeviceScreen } from "./screens/device";
+import { PairScreen } from "./screens/pair";
 import { PlatformScreen } from "./screens/platform";
 import { Screen } from "./ui";
 
@@ -44,6 +46,8 @@ function App() {
   const { me } = session;
   if (r.name === "family" && me.member.role === "admin") return <FamilyScreen me={me} />;
   if (r.name === "platform" && me.member.isMaintainer) return <PlatformScreen />;
+  if (r.name === "pair") return <PairScreen memberId={r.memberId} />;
+  if (r.name === "device") return <DeviceScreen id={r.id} />;
   return <HomeScreen me={me} onSignedOut={refresh} />;
 }
 

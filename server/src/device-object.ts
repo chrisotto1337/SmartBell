@@ -1,0 +1,165 @@
+import { DurableObject } from "cloudflare:workers";
+import { deviceConfig, getDevice, newPairingCode, PAIRING_TTL } from "./devices";
+import type { Bindings } from "./env";
+import { now, safeEqual, sha256 } from "./util";
+
+/** What we remember about each socket, survives hibernation. */
+interface Attachment {
+  deviceId: string;
+  state: "new" | "pairing" | "authed";
+  secretHash?: string;
+  firmware?: string | null;
+  caps?: string | null;
+}
+
+/**
+ * One instance per device. Holds the device's WebSocket and pushes changes.
+ * Uses hibernation, so an idle connection costs nothing.
+ */
+export class DeviceConnection extends DurableObject<Bindings> {
+  constructor(ctx: DurableObjectState, env: Bindings) {
+    super(ctx, env);
+    // Keep-alive pings are answered without waking the object.
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    const deviceId = request.headers.get("x-device-id");
+    if (request.headers.get("upgrade") !== "websocket" || !deviceId) {
+      return new Response("expected websocket", { status: 426 });
+    }
+    const pair = new WebSocketPair();
+    const attachment: Attachment = { deviceId, state: "new" };
+    this.ctx.acceptWebSocket(pair[1]);
+    pair[1].serializeAttachment(attachment);
+    return new Response(null, { status: 101, webSocket: pair[0] });
+  }
+
+  async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
+    if (typeof raw !== "string" || raw.length > 4096) return;
+    let msg: Record<string, unknown>;
+    try {
+      msg = JSON.parse(raw);
+    } catch {
+      return;
+    }
+    const att = ws.deserializeAttachment() as Attachment;
+    if (msg.type === "hello") await this.hello(ws, att, msg);
+    else if (msg.type === "ring" && att.state === "authed") await this.ring(att, msg);
+  }
+
+  async webSocketClose(ws: WebSocket, code: number): Promise<void> {
+    try {
+      ws.close(code === 1005 ? 1000 : code);
+    } catch {
+      // already closed
+    }
+  }
+
+  /** The device says who it is: either log it in, or give it a pairing code. */
+  private async hello(ws: WebSocket, att: Attachment, msg: Record<string, unknown>) {
+    if (typeof msg.secret !== "string" || msg.secret.length !== 64) return this.reject(ws, "bad_hello");
+    if (msg.deviceId !== att.deviceId) return this.reject(ws, "bad_hello");
+    const secretHash = await sha256(msg.secret);
+    const firmware = typeof msg.fw === "string" ? msg.fw.slice(0, 20) : null;
+    const caps = msg.caps && typeof msg.caps === "object" ? JSON.stringify(msg.caps).slice(0, 1000) : null;
+
+    const device = await getDevice(this.env.DB, att.deviceId);
+    if (device) {
+      if (!safeEqual(device.secret_hash, secretHash)) return this.reject(ws, "auth");
+      await this.env.DB.prepare("UPDATE devices SET last_seen_at = ?, firmware = ?, capabilities = ? WHERE id = ?")
+        .bind(now(), firmware, caps, device.id)
+        .run();
+      ws.serializeAttachment({ ...att, state: "authed", secretHash } satisfies Attachment);
+      await this.sendConfig(ws);
+      return;
+    }
+
+    ws.serializeAttachment({ ...att, state: "pairing", secretHash, firmware, caps } satisfies Attachment);
+    await this.sendPairingCode(ws);
+  }
+
+  private async sendPairingCode(ws: WebSocket) {
+    const { deviceId, secretHash, firmware = null, caps = null } = ws.deserializeAttachment() as Attachment;
+    const db = this.env.DB;
+    await db.prepare("DELETE FROM pairing_codes WHERE device_id = ? OR expires_at < ?").bind(deviceId, now()).run();
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const code = newPairingCode();
+      try {
+        await db
+          .prepare(
+            "INSERT INTO pairing_codes (code, device_id, secret_hash, capabilities, firmware, expires_at) VALUES (?, ?, ?, ?, ?, ?)",
+          )
+          .bind(code, deviceId, secretHash, caps, firmware, now() + PAIRING_TTL)
+          .run();
+        ws.send(JSON.stringify({ type: "pairing", code }));
+        // Fresh code shortly before this one expires.
+        await this.ctx.storage.setAlarm(now() + PAIRING_TTL - 30_000);
+        return;
+      } catch {
+        // code taken, try another
+      }
+    }
+  }
+
+  /** Renews pairing codes for devices that are still waiting. */
+  async alarm(): Promise<void> {
+    for (const ws of this.ctx.getWebSockets()) {
+      const att = ws.deserializeAttachment() as Attachment;
+      if (att.state === "pairing") await this.sendPairingCode(ws);
+    }
+  }
+
+  private async ring(att: Attachment, msg: Record<string, unknown>) {
+    await this.env.DB.prepare("UPDATE devices SET last_seen_at = ? WHERE id = ?").bind(now(), att.deviceId).run();
+    // A one-time alarm is done after it rang; the device already switched it off.
+    if ((msg.event === "dismissed" || msg.event === "timeout") && typeof msg.alarmId === "string") {
+      const result = await this.env.DB.prepare(
+        "UPDATE alarms SET enabled = 0, updated_at = ? WHERE id = ? AND device_id = ? AND days = 0 AND enabled = 1",
+      )
+        .bind(now(), msg.alarmId, att.deviceId)
+        .run();
+      if (result.meta.changes > 0) {
+        await this.env.DB.prepare("UPDATE devices SET config_version = ? WHERE id = ?").bind(now(), att.deviceId).run();
+        await this.refresh();
+      }
+    }
+  }
+
+  private async sendConfig(ws: WebSocket) {
+    const { deviceId } = ws.deserializeAttachment() as Attachment;
+    const device = await getDevice(this.env.DB, deviceId);
+    if (!device) return;
+    ws.send(JSON.stringify({ type: "config", config: await deviceConfig(this.env.DB, device) }));
+  }
+
+  private reject(ws: WebSocket, code: string) {
+    ws.send(JSON.stringify({ type: "error", code }));
+    ws.close(4001, code);
+  }
+
+  /** Called by the Worker after anything changed: pairing, alarms, unpairing. */
+  async refresh(): Promise<void> {
+    for (const ws of this.ctx.getWebSockets()) {
+      const att = ws.deserializeAttachment() as Attachment;
+      const device = await getDevice(this.env.DB, att.deviceId);
+      if (att.state === "authed") {
+        if (device && device.secret_hash === att.secretHash) {
+          await this.sendConfig(ws);
+        } else {
+          ws.serializeAttachment({ ...att, state: "new" } satisfies Attachment);
+          ws.send(JSON.stringify({ type: "unpaired" }));
+        }
+      } else if (att.state === "pairing" && device && device.secret_hash === att.secretHash) {
+        ws.serializeAttachment({ ...att, state: "authed" } satisfies Attachment);
+        await this.sendConfig(ws);
+      }
+    }
+  }
+
+  async online(): Promise<boolean> {
+    return this.ctx
+      .getWebSockets()
+      .some((ws) => (ws.deserializeAttachment() as Attachment).state === "authed");
+  }
+}

@@ -1,0 +1,53 @@
+#pragma once
+/*
+ * SmartBell core: the part that must never break. It keeps time, stores the
+ * alarms, rings, and talks to the server. The board glue calls these
+ * functions; the UI reads sb_core_view() and calls the actions.
+ */
+#include <stdbool.h>
+
+#include "sb_types.h"
+
+#define SB_FIRMWARE_VERSION "0.2.0"
+
+typedef enum {
+    SB_MODE_CONNECTING, /* not paired yet, waiting for the server */
+    SB_MODE_PAIRING,    /* showing the pairing code */
+    SB_MODE_CLOCK,      /* normal clock face */
+    SB_MODE_RINGING,    /* an alarm is ringing */
+} sb_mode_t;
+
+/** Everything the screen shows, as ready-made text. */
+typedef struct {
+    sb_mode_t mode;
+    sb_locale_t locale;
+    bool online;
+    bool time_known;
+    int second;        /* 0..59, for the seconds ring */
+    char time[8];      /* "06:45" or "--:--" */
+    char date[48];     /* "Montag, 1. Dezember" */
+    char next[64];     /* "Wecker morgen um 06:45" */
+    char snooze[64];   /* "Schlummert bis 06:54", empty if not snoozed */
+    char code[12];     /* pairing code */
+    char owner[SB_NICK_LEN];
+    char ring_title[SB_LABEL_LEN]; /* label of the ringing alarm, or a default */
+} sb_view_t;
+
+/** Loads identity and stored alarms. Call once at boot, before anything else. */
+void sb_core_init(void);
+
+/** Call every 50 to 250 ms. Checks alarms and updates the view. */
+void sb_core_tick(void);
+
+/** Network glue reports the connection state and every received text message. */
+void sb_core_net_state(bool connected);
+void sb_core_net_message(const char *json);
+
+/** Actions from the UI. */
+void sb_core_snooze(void);
+void sb_core_dismiss(void);
+
+const sb_view_t *sb_core_view(void);
+
+/** Device identity, for the network glue (the id is part of the connection URL). */
+const char *sb_core_device_id(void);

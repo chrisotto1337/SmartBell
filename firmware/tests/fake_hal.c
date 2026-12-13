@@ -1,0 +1,57 @@
+/* A fake board for host tests: controllable clock, in-memory storage, recorded messages. */
+#include "fake_hal.h"
+
+#include <stdio.h>
+#include <string.h>
+
+fake_hal_t FAKE;
+
+void fake_reset(void) { memset(&FAKE, 0, sizeof(FAKE)); FAKE.time_known = true; }
+
+void fake_set_time(int y, int mo, int d, int wday, int h, int mi, int s) {
+    FAKE.now = (sb_time_t){y, mo, d, wday, h, mi, s};
+}
+
+void fake_advance_ms(uint64_t ms) {
+    FAKE.millis += ms;
+    int total = FAKE.now.hour * 3600 + FAKE.now.minute * 60 + FAKE.now.second + (int)(ms / 1000);
+    while (total >= 86400) { /* same month is enough for these tests */
+        total -= 86400;
+        FAKE.now.day++;
+        FAKE.now.wday = FAKE.now.wday % 7 + 1;
+    }
+    FAKE.now.hour = total / 3600;
+    FAKE.now.minute = (total / 60) % 60;
+    FAKE.now.second = total % 60;
+}
+
+const char *fake_last_sent(void) { return FAKE.sent_count ? FAKE.sent[(FAKE.sent_count - 1) % FAKE_MAX_SENT] : ""; }
+
+uint64_t sb_hal_millis(void) { return FAKE.millis; }
+bool sb_hal_local_time(sb_time_t *out) { *out = FAKE.now; return FAKE.time_known; }
+void sb_hal_random(uint8_t *buf, size_t len) { for (size_t i = 0; i < len; i++) buf[i] = (uint8_t)(i * 37 + 11 + FAKE.random_seed); }
+void sb_hal_audio_start(const char *sound) { FAKE.audio_on = true; snprintf(FAKE.sound, sizeof(FAKE.sound), "%s", sound); }
+void sb_hal_audio_stop(void) { FAKE.audio_on = false; }
+
+static int find_key(const char *key) {
+    for (int i = 0; i < FAKE_MAX_KEYS; i++) if (FAKE.keys[i][0] && strcmp(FAKE.keys[i], key) == 0) return i;
+    return -1;
+}
+bool sb_hal_storage_read(const char *key, char *buf, size_t len) {
+    int i = find_key(key);
+    if (i < 0) return false;
+    snprintf(buf, len, "%s", FAKE.values[i]);
+    return true;
+}
+bool sb_hal_storage_write(const char *key, const char *value) {
+    int i = find_key(key);
+    for (int j = 0; i < 0 && j < FAKE_MAX_KEYS; j++) if (!FAKE.keys[j][0]) i = j;
+    snprintf(FAKE.keys[i], sizeof(FAKE.keys[i]), "%s", key);
+    snprintf(FAKE.values[i], sizeof(FAKE.values[i]), "%s", value);
+    return true;
+}
+void sb_hal_storage_erase(const char *key) { int i = find_key(key); if (i >= 0) FAKE.keys[i][0] = '\0'; }
+void sb_hal_net_send(const char *json) { snprintf(FAKE.sent[FAKE.sent_count++ % FAKE_MAX_SENT], 1024, "%s", json); }
+sb_locale_t sb_hal_default_locale(void) { return SB_LOCALE_DE; }
+const char *sb_hal_capabilities_json(void) { return "{\"board\":\"host-test\"}"; }
+void sb_hal_log(const char *message) { (void)message; }

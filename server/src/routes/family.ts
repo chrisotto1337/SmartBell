@@ -7,6 +7,8 @@ import {
   type MemberRow,
   type Role,
 } from "../db";
+import { canModify } from "../access";
+import { notifyDevice } from "../devices";
 import type { AppEnv } from "../env";
 import { requireFamilyAdmin, requireSession } from "../session";
 import { isValidNickname, now } from "../util";
@@ -22,15 +24,6 @@ async function memberInFamily(db: D1Database, familyId: string, memberId: string
     .prepare("SELECT * FROM members WHERE id = ? AND family_id = ?")
     .bind(memberId, familyId)
     .first<MemberRow>();
-}
-
-/**
- * Admins manage kids freely. Other admins only if you are the maintainer,
- * and nobody but the maintainer touches the maintainer account.
- */
-function canModify(admin: MemberRow, target: MemberRow): boolean {
-  if (target.id === admin.id || target.is_maintainer === 1) return false;
-  return target.role === "member" || admin.is_maintainer === 1;
 }
 
 /** An invitation logs someone in, so it follows the same rules, plus self and not-yet-joined admins. */
@@ -50,6 +43,7 @@ family.get("/", async (c) => {
   const { results } = await c.env.DB.prepare(
     `SELECT m.*,
        (SELECT COUNT(*) FROM passkeys p WHERE p.member_id = m.id) AS passkey_count,
+       (SELECT COUNT(*) FROM devices d WHERE d.member_id = m.id) AS device_count,
        (SELECT i.id FROM invitations i WHERE i.member_id = m.id AND i.used_at IS NULL AND i.expires_at > ?1
           ORDER BY i.created_at DESC LIMIT 1) AS invitation_id,
        (SELECT i.expires_at FROM invitations i WHERE i.member_id = m.id AND i.used_at IS NULL AND i.expires_at > ?1
@@ -57,12 +51,20 @@ family.get("/", async (c) => {
      FROM members m WHERE m.family_id = ?2 ORDER BY m.created_at`,
   )
     .bind(now(), admin.family_id)
-    .all<MemberRow & { passkey_count: number; invitation_id: string | null; invitation_expires_at: number | null }>();
+    .all<
+      MemberRow & {
+        passkey_count: number;
+        device_count: number;
+        invitation_id: string | null;
+        invitation_expires_at: number | null;
+      }
+    >();
   return c.json({
     family: fam ? { id: fam.id, name: fam.name } : null,
     members: results.map((m) => ({
       ...memberJson(m),
       passkeyCount: m.passkey_count,
+      deviceCount: m.device_count,
       pendingInvitation: m.invitation_id
         ? { id: m.invitation_id, expiresAt: m.invitation_expires_at }
         : null,
@@ -141,6 +143,11 @@ family.delete("/members/:id", async (c) => {
   if (!member) return c.json({ error: "not_found" }, 404);
   if (member.id === admin.id) return c.json({ error: "cannot_change_self" }, 409);
   if (!canModify(admin, member)) return c.json({ error: "forbidden" }, 403);
+  const { results: owned } = await c.env.DB.prepare("SELECT id FROM devices WHERE member_id = ?")
+    .bind(member.id)
+    .all<{ id: string }>();
   await c.env.DB.prepare("DELETE FROM members WHERE id = ?").bind(member.id).run();
+  // Their clocks forget everything and show a pairing code again.
+  await Promise.all(owned.map((d) => notifyDevice(c.env, d.id)));
   return c.json({ ok: true });
 });

@@ -3,14 +3,17 @@
   "private": true,
   "workspaces": [
     "app",
-    "server"
+    "server",
+    "firmware"
   ],
   "scripts": {
     "build": "npm run build -w app",
+    "sim": "make -C firmware sim -j4",
+    "test:firmware": "make -C firmware test",
     "dev": "npm run build -w app && npm run dev -w server",
     "typecheck": "npm run typecheck -w app && npm run typecheck -w server",
     "test": "npm run test -w server",
-    "check": "npm run typecheck && npm run build && npm test"
+    "check": "npm run typecheck && npm run test:firmware && npm run sim && npm run build && npm test"
   },
   "engines": {
     "node": ">=20"

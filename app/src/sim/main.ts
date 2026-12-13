@@ -1,0 +1,246 @@
+/*
+ * SmartBell simulator: runs the real device core (C, compiled to WebAssembly)
+ * in the browser. This file is the "board": screen, touch, sound, storage,
+ * clock and network, implemented with web APIs.
+ */
+import "@fontsource-variable/lexend";
+import "./sim.css";
+import { SimAudio } from "./audio";
+
+const W = 466;
+const H = 466;
+
+const params = new URLSearchParams(location.search);
+const slot = params.get("slot") ?? "1";
+const prefix = `smartbell.sim.${slot}.`;
+const de = !navigator.language.toLowerCase().startsWith("en");
+
+const TEXT = de
+  ? {
+      power: "Wecker einschalten",
+      online: "Verbunden",
+      offline: "Keine Verbindung, Weckzeiten laufen trotzdem",
+      tools: "Werkzeuge",
+      time: "Uhrzeit vorstellen",
+      timeReset: "Echte Uhrzeit",
+      reset: "Auf Werkseinstellungen zurücksetzen",
+      resetConfirm: "Der Simulator vergisst seine Kopplung und alle Weckzeiten. Weiter?",
+      device: "Geräte-ID",
+    }
+  : {
+      power: "Switch on",
+      online: "Connected",
+      offline: "No connection, alarms still work",
+      tools: "Tools",
+      time: "Set the time",
+      timeReset: "Real time",
+      reset: "Reset to factory settings",
+      resetConfirm: "The simulator forgets its pairing and all alarms. Continue?",
+      device: "Device ID",
+    };
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const canvas = $<HTMLCanvasElement>("screen");
+const ctx = canvas.getContext("2d")!;
+const status = $<HTMLParagraphElement>("status");
+const power = $<HTMLButtonElement>("power");
+const timeInput = $<HTMLInputElement>("time");
+
+power.textContent = TEXT.power;
+$("tools-label").textContent = TEXT.tools;
+$("time-label").textContent = TEXT.time;
+$("time-reset").textContent = TEXT.timeReset;
+$("factory-reset").textContent = TEXT.reset;
+document.documentElement.lang = de ? "de" : "en";
+
+/* ---- Time: real time plus an optional offset to try alarms quickly. */
+
+let offsetMs = 0;
+
+function setClock(hhmm: string) {
+  const [h, m] = hhmm.split(":").map(Number);
+  if (h === undefined || m === undefined || Number.isNaN(h) || Number.isNaN(m)) return;
+  const now = new Date();
+  const target = new Date(now);
+  target.setHours(h, m, 0, 0);
+  offsetMs = target.getTime() - now.getTime();
+}
+
+if (params.get("time")) setClock(params.get("time")!);
+timeInput.addEventListener("change", () => timeInput.value && setClock(timeInput.value));
+$("time-reset").addEventListener("click", () => {
+  offsetMs = 0;
+  timeInput.value = "";
+});
+
+/* ---- WebAssembly plumbing */
+
+interface Exports {
+  memory: WebAssembly.Memory;
+  _initialize(): void;
+  sim_init(): void;
+  sim_tick(): void;
+  sim_pointer(x: number, y: number, pressed: number): void;
+  sim_net_state(connected: number): void;
+  sim_net_message(ptr: number): void;
+  sim_device_id(): number;
+  sim_alloc(size: number): number;
+  sim_free(ptr: number): void;
+}
+
+let wasm: Exports;
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+const bytes = () => new Uint8Array(wasm.memory.buffer);
+
+function readString(ptr: number): string {
+  const mem = bytes();
+  let end = ptr;
+  while (mem[end] !== 0) end++;
+  return decoder.decode(mem.subarray(ptr, end));
+}
+
+function withString(text: string, use: (ptr: number) => void) {
+  const data = encoder.encode(text);
+  const ptr = wasm.sim_alloc(data.length + 1);
+  bytes().set(data, ptr);
+  bytes()[ptr + data.length] = 0;
+  try {
+    use(ptr);
+  } finally {
+    wasm.sim_free(ptr);
+  }
+}
+
+const audio = new SimAudio();
+let socket: WebSocket | null = null;
+let image: ImageData | null = null;
+
+const env = {
+  js_millis: () => performance.now(),
+  js_local_time: (out: number) => {
+    const d = new Date(Date.now() + offsetMs);
+    const v = new DataView(wasm.memory.buffer, out, 28);
+    const fields = [d.getFullYear(), d.getMonth() + 1, d.getDate(), ((d.getDay() + 6) % 7) + 1, d.getHours(), d.getMinutes(), d.getSeconds()];
+    fields.forEach((value, i) => v.setInt32(i * 4, value, true));
+    return 1;
+  },
+  js_random: (ptr: number, len: number) => crypto.getRandomValues(bytes().subarray(ptr, ptr + len)),
+  js_audio_start: (ptr: number) => audio.start(readString(ptr)),
+  js_audio_stop: () => audio.stop(),
+  js_storage_read: (keyPtr: number, buf: number, len: number) => {
+    const value = localStorage.getItem(prefix + readString(keyPtr));
+    if (value === null) return 0;
+    const data = encoder.encode(value);
+    if (data.length + 1 > len) return 0;
+    bytes().set(data, buf);
+    bytes()[buf + data.length] = 0;
+    return 1;
+  },
+  js_storage_write: (keyPtr: number, valuePtr: number) => localStorage.setItem(prefix + readString(keyPtr), readString(valuePtr)),
+  js_storage_erase: (keyPtr: number) => localStorage.removeItem(prefix + readString(keyPtr)),
+  js_net_send: (ptr: number) => {
+    if (socket?.readyState === WebSocket.OPEN) socket.send(readString(ptr));
+  },
+  js_locale: () => (de ? 0 : 1),
+  js_log: (ptr: number) => console.info("[smartbell]", readString(ptr)),
+  js_flush: (x1: number, y1: number, x2: number, y2: number, fb: number, stride: number) => {
+    const w = x2 - x1 + 1;
+    const h = y2 - y1 + 1;
+    if (!image) image = ctx.createImageData(W, H);
+    const src = new Uint32Array(wasm.memory.buffer, fb, W * H);
+    const dst = new Uint32Array(image.data.buffer);
+    for (let y = y1; y <= y2; y++) {
+      for (let x = x1; x <= x2; x++) {
+        const v = src[y * stride + x]!; // XRGB8888
+        dst[y * W + x] = 0xff000000 | ((v & 0xff) << 16) | (v & 0xff00) | ((v >> 16) & 0xff);
+      }
+    }
+    ctx.putImageData(image, 0, 0, x1, y1, w, h);
+  },
+};
+
+/* ---- Network: one WebSocket, reconnects with backoff. */
+
+function connect(deviceId: string) {
+  let delay = 1000;
+  let pingTimer = 0;
+
+  const open = () => {
+    const scheme = location.protocol === "https:" ? "wss" : "ws";
+    socket = new WebSocket(`${scheme}://${location.host}/api/device/ws?id=${deviceId}`);
+    socket.addEventListener("open", () => {
+      delay = 1000;
+      showStatus(true);
+      wasm.sim_net_state(1);
+      pingTimer = window.setInterval(() => socket?.send("ping"), 25000);
+    });
+    socket.addEventListener("message", (event) => {
+      if (typeof event.data === "string" && event.data !== "pong") {
+        withString(event.data, (ptr) => wasm.sim_net_message(ptr));
+      }
+    });
+    socket.addEventListener("close", () => {
+      clearInterval(pingTimer);
+      showStatus(false);
+      wasm.sim_net_state(0);
+      setTimeout(open, delay);
+      delay = Math.min(delay * 2, 30000);
+    });
+  };
+  open();
+}
+
+function showStatus(online: boolean) {
+  status.textContent = online ? TEXT.online : TEXT.offline;
+  status.dataset.online = String(online);
+}
+
+/* ---- Touch */
+
+function pointer(event: PointerEvent, pressed: boolean) {
+  const rect = canvas.getBoundingClientRect();
+  const x = Math.round(((event.clientX - rect.left) / rect.width) * W);
+  const y = Math.round(((event.clientY - rect.top) / rect.height) * H);
+  wasm?.sim_pointer(x, y, pressed ? 1 : 0);
+}
+
+canvas.addEventListener("pointerdown", (e) => {
+  canvas.setPointerCapture(e.pointerId);
+  pointer(e, true);
+});
+canvas.addEventListener("pointermove", (e) => e.buttons && pointer(e, true));
+canvas.addEventListener("pointerup", (e) => pointer(e, false));
+canvas.addEventListener("pointercancel", (e) => pointer(e, false));
+
+/* ---- Boot */
+
+$("factory-reset").addEventListener("click", () => {
+  if (!confirm(TEXT.resetConfirm)) return;
+  Object.keys(localStorage)
+    .filter((k) => k.startsWith(prefix))
+    .forEach((k) => localStorage.removeItem(k));
+  location.reload();
+});
+
+async function boot() {
+  const { instance } = await WebAssembly.instantiateStreaming(fetch("/sim/smartbell.wasm"), { env });
+  wasm = instance.exports as unknown as Exports;
+  wasm._initialize();
+  wasm.sim_init();
+  const deviceId = readString(wasm.sim_device_id());
+  $("device-id").textContent = `${TEXT.device}: ${deviceId}`;
+  showStatus(false);
+  connect(deviceId);
+  // setInterval keeps running (slower) in background tabs, so alarms still ring.
+  setInterval(() => wasm.sim_tick(), 30);
+}
+
+// Browsers only allow sound after a tap, so the simulator starts with one.
+power.addEventListener("click", async () => {
+  power.disabled = true;
+  await audio.unlock();
+  await boot();
+  power.hidden = true;
+  document.body.dataset.on = "true";
+});

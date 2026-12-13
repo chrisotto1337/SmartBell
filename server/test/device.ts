@@ -1,0 +1,61 @@
+import { SELF } from "cloudflare:test";
+import { ORIGIN } from "./client";
+
+type Message = { type: string; [key: string]: any };
+
+/** Plays the part of a SmartBell on the WebSocket, like the firmware core does. */
+export class FakeDevice {
+  readonly id = crypto.randomUUID();
+  readonly secret = [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  private ws: WebSocket | null = null;
+  private inbox: Message[] = [];
+  private waiters: (() => void)[] = [];
+  closed = false;
+
+  private connectedAs = "";
+
+  async connect(id = this.id) {
+    this.connectedAs = id;
+    const res = await SELF.fetch(`${ORIGIN}/api/device/ws?id=${id}`, { headers: { upgrade: "websocket" } });
+    if (!res.webSocket) throw new Error(`no websocket: ${res.status}`);
+    this.ws = res.webSocket;
+    this.closed = false;
+    this.ws.accept();
+    this.ws.addEventListener("message", (e) => {
+      this.inbox.push(JSON.parse(e.data as string));
+      this.waiters.splice(0).forEach((w) => w());
+    });
+    this.ws.addEventListener("close", () => {
+      this.closed = true;
+      this.waiters.splice(0).forEach((w) => w());
+    });
+    return this;
+  }
+
+  send(msg: object) {
+    this.ws!.send(JSON.stringify(msg));
+  }
+
+  hello(secret = this.secret) {
+    this.send({ type: "hello", deviceId: this.connectedAs, secret, fw: "0.2.0", caps: { board: "test" } });
+  }
+
+  /** Waits for the next message of a type, skipping others. */
+  async next(type: string, timeoutMs = 3000): Promise<Message> {
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      const i = this.inbox.findIndex((m) => m.type === type);
+      if (i >= 0) return this.inbox.splice(i, 1)[0]!;
+      if (this.closed) throw new Error(`closed while waiting for ${type}`);
+      if (Date.now() > deadline) throw new Error(`timeout waiting for ${type}`);
+      await new Promise<void>((resolve) => {
+        this.waiters.push(resolve);
+        setTimeout(resolve, 50);
+      });
+    }
+  }
+
+  close() {
+    this.ws?.close(1000);
+  }
+}

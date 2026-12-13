@@ -7,5 +7,10 @@ export default defineConfig({
     // During `npm run dev -w app`, forward API calls to `wrangler dev`.
     proxy: { "/api": "http://localhost:8787" },
   },
-  build: { target: "es2022" },
+  build: {
+    target: "es2022",
+    rollupOptions: {
+      input: { app: "index.html", sim: "sim/index.html" },
+    },
+  },
 });
