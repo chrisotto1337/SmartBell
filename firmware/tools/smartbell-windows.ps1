@@ -23,7 +23,7 @@
 param(
     [ValidateSet("waveshare-1.75c", "waveshare-1.43c")]
     [string]$Board = "waveshare-1.75c",
-    [string]$Branch = "m10-board-175c",
+    [string]$Branch = "main",
     [string]$Server = "",
     [string]$Port = "",
     [string]$Root = "C:\esp",
