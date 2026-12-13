@@ -43,6 +43,9 @@ typedef struct {
     int wifi_scans;
     bool phone_on, phone_fails;
     sb_button_t button;
+    bool on_battery; /* default: on a cable */
+    bool wifi_off;
+    int wifi_switches;
     bool powered_off;
     sb_phone_t phone_state;
     char phone_saved[SB_WIFI_NAME_LEN];

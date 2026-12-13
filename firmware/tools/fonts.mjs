@@ -36,6 +36,7 @@ const ICONS = [
   ["wifi", "SB_ICON_WIFI"],
   ["sun", "SB_ICON_BRIGHTNESS"],
   ["info", "SB_ICON_INFO"],
+  ["battery-medium", "SB_ICON_BATTERY"],
   ["minus", "SB_ICON_MINUS"],
   ["plus", "SB_ICON_PLUS"],
 ];

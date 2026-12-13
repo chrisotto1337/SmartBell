@@ -15,9 +15,10 @@
 #define KEY_SECRET "dev_secret"
 #define KEY_CONFIG "config"
 #define KEY_BRIGHTNESS "brightness"
+#define KEY_POWER "power"
 #define CONFIG_JSON_MAX 12288
 
-typedef enum { UI_CLOCK, UI_LAUNCHER, UI_APP, UI_PLUGIN, UI_TALK, UI_WIFI, UI_APPS, UI_BRIGHTNESS, UI_INFO } ui_mode_t;
+typedef enum { UI_CLOCK, UI_LAUNCHER, UI_APP, UI_PLUGIN, UI_TALK, UI_WIFI, UI_APPS, UI_BRIGHTNESS, UI_INFO, UI_BATTERY } ui_mode_t;
 
 static struct {
     char device_id[40];
@@ -44,6 +45,12 @@ static struct {
     bool screen_off, power_ask;
     sb_update_t update;
     uint64_t update_asked;
+    /* power modes */
+    sb_power_t power_mode, power_now;
+    bool on_power, wifi_radio, dark; /* dark: display off after SB_POWER_DARK_AFTER_MS in SLEEP */
+    uint64_t sync_start, next_sync, online_since, synced_window;
+    uint64_t rt_start_ms;
+    int rt_start_pct, runtime_min;
     uint64_t power_ask_until;
     int battery, battery_sent;
     bool charging, charging_sent;
@@ -275,6 +282,7 @@ static void run_phone(uint64_t now_ms) {
 void sb_core_net_state(bool connected) {
     S.online = connected;
     if (connected) {
+        S.online_since = sb_hal_millis();
         send_hello();
         S.battery_due = true; /* report the battery again after hello */
         S.plugin_status_due = true;
@@ -468,6 +476,11 @@ static void build_view(const sb_time_t *now, bool time_known) {
     v->night = S.dim;
     v->screen_off = S.screen_off;
     v->update = S.update;
+    v->power_mode = S.power_mode;
+    v->power_now = S.power_now;
+    v->on_power = S.on_power;
+    v->saver = S.power_now == SB_POWER_SAVER || S.power_now == SB_POWER_SLEEP;
+    v->runtime_min = S.runtime_min;
     snprintf(v->update_version, sizeof(v->update_version), "%s", S.config.firmware_version);
     v->day_brightness = S.day_brightness;
     v->mem_internal_kb = v->mem_psram_kb = -1;
@@ -479,7 +492,7 @@ static void build_view(const sb_time_t *now, bool time_known) {
     v->charging = S.charging;
     if (S.battery >= 0 && S.battery <= SB_BATTERY_LOW && !S.charging) {
         snprintf(v->status, sizeof(v->status), "%s", sb_text(loc, SB_TXT_BATTERY_LOW));
-    } else if (!S.online) {
+    } else if (!S.online && S.wifi_radio) { /* Wi-Fi switched off to save power is not a problem */
         snprintf(v->status, sizeof(v->status), "%s", sb_text(loc, SB_TXT_OFFLINE));
     } else {
         v->status[0] = '\0';
@@ -514,6 +527,8 @@ static void build_view(const sb_time_t *now, bool time_known) {
         v->mode = SB_MODE_BRIGHTNESS;
     } else if (S.ui == UI_INFO) {
         v->mode = SB_MODE_INFO;
+    } else if (S.ui == UI_BATTERY) {
+        v->mode = SB_MODE_BATTERY;
     } else if (S.config.paired) {
         v->mode = SB_MODE_CLOCK;
     } else {
@@ -533,6 +548,12 @@ void sb_core_init(void) {
     S.battery_sent = -100;
     S.brightness = -1;
     S.day_brightness = 100;
+    S.power_mode = SB_POWER_AUTO;
+    S.power_now = SB_POWER_ON;
+    S.on_power = true;
+    S.wifi_radio = true; /* the board starts with Wi-Fi on */
+    S.runtime_min = -1;
+    S.rt_start_pct = -1;
     S.open_plugin = -1;
     sb_plugins_init(&PLUGIN_HOST);
     sb_plugins_set_drawer(draw);
@@ -542,6 +563,10 @@ void sb_core_init(void) {
     if (sb_hal_storage_read(KEY_BRIGHTNESS, stored, sizeof(stored))) {
         const int b = atoi(stored);
         if (b >= SB_DAY_BRIGHTNESS_MIN && b <= 100) S.day_brightness = b;
+    }
+    if (sb_hal_storage_read(KEY_POWER, stored, sizeof(stored))) {
+        const int m = atoi(stored);
+        if (m >= 0 && m < SB_POWER_COUNT) S.power_mode = (sb_power_t)m;
     }
     sb_plugins_config(S.config.plugins, S.config.plugin_count, true);
     sb_core_tick();
@@ -591,8 +616,11 @@ static void update_brightness(uint64_t now_ms) {
     if (ringing) S.screen_off = false; /* an alarm always shows itself */
     S.dim = is_night() && !ringing && now_ms >= S.wake_until;
     int b = ringing ? 100 : S.day_brightness;
+    const bool saving = S.power_now == SB_POWER_SAVER || S.power_now == SB_POWER_SLEEP;
+    if (saving && !ringing && b > SB_POWER_DIM) b = SB_POWER_DIM;
     if (S.dim) b = S.config.night.brightness;
-    if (S.screen_off) b = 0;
+    if (ringing) S.dark = false;
+    if (S.screen_off || S.dark) b = 0;
     if (b != S.brightness) {
         S.brightness = b;
         sb_hal_display_brightness(b);
@@ -601,9 +629,103 @@ static void update_brightness(uint64_t now_ms) {
 
 bool sb_core_touch(void) {
     if (S.screen_off) return false;
+    if (S.dark) { /* the first touch only wakes the display */
+        S.dark = false;
+        S.last_touch = sb_hal_millis();
+        update_brightness(S.last_touch);
+        return false;
+    }
     S.last_touch = sb_hal_millis(); /* screens stay open while someone uses them, also typing */
     S.wake_until = S.last_touch + SB_WAKE_MS;
     return true;
+}
+
+static void open_ui(ui_mode_t ui);
+
+/* ---- Power modes */
+
+static sb_power_t resolve_power(void) {
+    if (S.power_mode != SB_POWER_AUTO) return S.power_mode;
+    if (S.on_power) return SB_POWER_ON;
+    if (S.battery >= 0 && S.battery < SB_POWER_AUTO_SLEEP_PERCENT) return SB_POWER_SLEEP;
+    return SB_POWER_SAVER;
+}
+
+/** Restarts the runtime measurement (new mode, cable in or out). */
+static void runtime_reset(uint64_t now_ms) {
+    S.rt_start_ms = now_ms;
+    S.rt_start_pct = S.battery;
+    S.runtime_min = -1;
+}
+
+/** Time left from how fast the battery really goes down in this mode: at least 30 min and 2 %. */
+static void runtime_update(uint64_t now_ms) {
+    if (S.on_power || S.battery < 0 || S.rt_start_pct < 0) {
+        S.runtime_min = -1;
+        return;
+    }
+    const int used = S.rt_start_pct - S.battery;
+    const uint64_t ms = now_ms - S.rt_start_ms;
+    if (used < 0) runtime_reset(now_ms); /* went up: charged meanwhile */
+    if (used < 2 || ms < 30u * 60u * 1000u) return;
+    S.runtime_min = (int)((uint64_t)S.battery * ms / ((uint64_t)used * 60000u));
+}
+
+/** Does the clock need Wi-Fi right now? Always in ON; otherwise for a short sync every 15 minutes,
+ *  and while someone uses something that needs the network. */
+static bool wifi_needed(uint64_t now_ms) {
+    if (S.power_now == SB_POWER_ON) return true;
+    if (S.ui == UI_WIFI || S.ui == UI_TALK || S.phone != SB_PHONE_OFF || S.ota_started) return true;
+    if (S.update == SB_UPDATE_CHECKING) return true;
+    if (now_ms >= S.next_sync) {
+        S.sync_start = now_ms;
+        S.next_sync = now_ms + SB_POWER_SYNC_MS;
+    }
+    if (S.online && now_ms - S.online_since > SB_POWER_SYNC_ONLINE_MS && S.online_since >= S.sync_start) {
+        S.synced_window = S.sync_start + 1; /* this window is done (+1: a window can start at 0) */
+    }
+    return now_ms - S.sync_start < SB_POWER_SYNC_MAX_MS && S.synced_window != S.sync_start + 1;
+}
+
+static void run_power(uint64_t now_ms) {
+    const bool on_power = sb_hal_on_power();
+    const sb_power_t now_mode = resolve_power();
+    if (on_power != S.on_power || now_mode != S.power_now) {
+        S.on_power = on_power;
+        S.power_now = resolve_power();
+        runtime_reset(now_ms);
+        S.next_sync = now_ms; /* a sync right after a change */
+    }
+    runtime_update(now_ms);
+    const bool wifi = wifi_needed(now_ms);
+    if (wifi != S.wifi_radio) {
+        S.wifi_radio = wifi;
+        sb_hal_wifi_power(wifi);
+    }
+    /* SLEEP: the display goes dark after a while without touch; never while ringing or asking. */
+    if (S.power_now == SB_POWER_SLEEP && !S.dark && S.ringer.state == SB_RINGER_IDLE && !S.power_ask &&
+        S.phone == SB_PHONE_OFF && now_ms - S.last_touch > SB_POWER_DARK_AFTER_MS) {
+        S.dark = true;
+        if (S.ui != UI_CLOCK) sb_core_close_app();
+    }
+    if (S.power_now != SB_POWER_SLEEP) S.dark = false;
+}
+
+bool sb_core_can_sleep(void) {
+    return (S.dark || S.screen_off) && !S.wifi_radio && S.ringer.state == SB_RINGER_IDLE && !S.ota_started &&
+           S.ui == UI_CLOCK && S.phone == SB_PHONE_OFF;
+}
+
+void sb_core_open_battery(void) { open_ui(UI_BATTERY); }
+
+void sb_core_set_power_mode(sb_power_t mode) {
+    if (mode < 0 || mode >= SB_POWER_COUNT) return;
+    S.last_touch = sb_hal_millis();
+    if (mode == S.power_mode) return;
+    S.power_mode = mode;
+    char value[4];
+    snprintf(value, sizeof(value), "%d", (int)mode);
+    sb_hal_storage_write(KEY_POWER, value);
 }
 
 /* ---- Power button */
@@ -617,6 +739,9 @@ static void run_button(uint64_t now_ms) {
     if (press == SB_BUTTON_SHORT) {
         if (S.power_ask) {
             S.power_ask = false;
+        } else if (S.dark) {
+            S.dark = false;
+            S.last_touch = now_ms;
         } else {
             S.screen_off = !S.screen_off;
             if (!S.screen_off) S.wake_until = now_ms + SB_WAKE_MS; /* also bright at night, for a moment */
@@ -716,6 +841,7 @@ void sb_core_tick(void) {
     run_apps(now_ms);
     maybe_update();
     run_button(now_ms);
+    run_power(now_ms);
     if (S.update == SB_UPDATE_CHECKING && now_ms - S.update_asked > SB_UPDATE_WAIT_MS) S.update = SB_UPDATE_NO_ANSWER;
     run_phone(now_ms);
     report_wifi();

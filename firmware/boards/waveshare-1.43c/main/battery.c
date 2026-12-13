@@ -6,6 +6,7 @@
 #include "esp_adc/adc_oneshot.h"
 #include "driver/gpio.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 
 static const char *TAG = "battery";
 static adc_oneshot_unit_handle_t unit;
@@ -58,3 +59,16 @@ bool board_battery(int *percent, bool *charging) {
 /* The 1.43C has no power chip; Waveshare's examples only read its BOOT key (GPIO 0). */
 int board_power_button(void) { return 0; }
 bool board_power_off(void) { return false; }
+
+/* No power chip to ask: charging means a cable; a full cell (above 4.15 V) on the cable
+ * stops charging, so that counts too. Without a battery the clock runs on the cable. */
+bool board_on_power(void) {
+    static int64_t next;
+    static bool cached = true;
+    const int64_t now = esp_timer_get_time();
+    if (now < next) return cached;
+    next = now + 5000000; /* every 5 s, the ADC takes a moment */
+    const int mv = battery_millivolts();
+    cached = mv < 2500 || gpio_get_level(PIN_BAT_STAT) == 0 || mv >= 4150;
+    return cached;
+}

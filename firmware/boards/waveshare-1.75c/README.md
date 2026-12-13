@@ -47,6 +47,7 @@ esptool.py -p <port> read_flash 0 ALL factory-backup.bin
 ## What to check on the first boot
 
 - Without Wi-Fi the clock shows "Connecting" with a **Wi-Fi** button. **With phone** shows a QR code: scan it with the phone camera, join, and pick the network on the page that opens. **Type here** uses the keyboard on the clock. Later: tap the time, then **Wi-Fi**. Up to 10 networks; the clock uses the one chosen there.
+- Menu → **Battery**: power modes. **Automatic** runs always on with a cable, saves on battery (black face, Wi-Fi only every 15 minutes) and sleeps below 20 % (display off after 15 s, the chip naps; a touch or the PWR key wakes it, alarms always ring). While the chip naps, the USB monitor can lose the connection; that is expected.
 - On the first start the clock writes a random secret into a free eFuse key block (once, permanently; the log says `wrote the Wi-Fi key into eFuse`). Wi-Fi passwords are encrypted with it. Flashing over USB and the factory firmware keep working.
 - The serial monitor shows `CST9217 touch ready` and `AXP2101 ready`. If touch reacts mirrored, flip the axes in `touch.c`.
 - Without a deployed server the clock shows the time and stays offline. Pairing and alarms from the app need the server (`docs/SETUP.md`), then its host in the SmartBell settings.

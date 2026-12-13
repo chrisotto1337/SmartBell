@@ -45,6 +45,7 @@ static uint8_t key[32];
 static portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
 static volatile sb_wifi_link_t link_state = SB_WIFI_OFF;
 static volatile bool scanning;
+static volatile bool radio_off; /* switched off to save power */
 static sb_wifi_net_t found[SB_MAX_NETS];
 static int found_count;
 
@@ -230,9 +231,9 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data) {
         collect_scan();
         if (W.active >= 0 && link_state != SB_WIFI_CONNECTED) esp_wifi_connect();
     } else if (base == WIFI_EVENT && (id == WIFI_EVENT_STA_START || id == WIFI_EVENT_STA_DISCONNECTED)) {
-        link_state = W.active >= 0 ? SB_WIFI_CONNECTING : SB_WIFI_OFF;
+        link_state = W.active >= 0 && !radio_off ? SB_WIFI_CONNECTING : SB_WIFI_OFF;
         /* Keep trying; the clock works offline meanwhile. A scan pauses the attempts. */
-        if (W.active >= 0 && !scanning) esp_wifi_connect();
+        if (W.active >= 0 && !scanning && !radio_off) esp_wifi_connect();
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
         link_state = SB_WIFI_CONNECTED;
     }
@@ -332,4 +333,18 @@ int sb_hal_wifi_scan_results(sb_wifi_net_t *out, int max) {
     if (!busy) memcpy(out, found, sizeof(sb_wifi_net_t) * (size_t)n);
     taskEXIT_CRITICAL(&lock);
     return busy ? -1 : n;
+}
+
+/* Power modes switch the radio off between syncs. Starting it again connects to the chosen profile. */
+void wifi_board_power(bool on) {
+    if (on == !radio_off) return;
+    radio_off = !on;
+    if (on) {
+        ESP_LOGI(TAG, "radio on");
+        esp_wifi_start();
+    } else {
+        ESP_LOGI(TAG, "radio off to save power");
+        esp_wifi_stop();
+        link_state = SB_WIFI_OFF;
+    }
 }

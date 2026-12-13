@@ -97,3 +97,15 @@ bool board_power_off(void) {
     set_bit(0x10, 0);
     return true;
 }
+
+/* 0x00 bit 5: VBUS good, a cable delivers power. */
+bool board_on_power(void) {
+    static int64_t next;
+    static bool cached = true;
+    const int64_t now = esp_timer_get_time();
+    if (now < next || !ready()) return cached;
+    next = now + 2000000; /* every 2 s */
+    const int status1 = read_reg(0x00);
+    if (status1 >= 0) cached = (status1 & (1 << 5)) != 0;
+    return cached;
+}

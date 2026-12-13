@@ -19,6 +19,11 @@ bool board_battery(int *percent, bool *charging);
 /** Power key (sb_hal.h values: 0 none, 1 short, 2 long) and switching off; boards without return 0 / false. */
 int board_power_button(void);
 bool board_power_off(void);
+/** A cable is connected (true on boards that cannot tell or have no battery). */
+bool board_on_power(void);
+
+/** Wi-Fi radio on or off, to save power (wifi.c). */
+void wifi_board_power(bool on);
 
 /** CST820 touch as an LVGL pointer device. */
 void touch_init(void);

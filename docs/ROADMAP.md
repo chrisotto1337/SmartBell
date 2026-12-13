@@ -61,3 +61,4 @@ Voice pipeline with Claude, AI profile per member, safeguards for minors.
 - Other families and friends join, birthday SmartBells
 - Target board Waveshare 1.75C (RTC, IMU, built-in speaker)
 - Cheaper hardware with skins and script apps only
+- Wake from the "Sleep" power mode by lifting the clock (IMU on the 1.75C)

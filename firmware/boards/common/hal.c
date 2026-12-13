@@ -140,3 +140,6 @@ bool sb_hal_memory(int *internal_kb, int *psram_kb) {
 
 sb_button_t sb_hal_power_button(void) { return (sb_button_t)board_power_button(); }
 bool sb_hal_power_off(void) { return board_power_off(); }
+
+bool sb_hal_on_power(void) { return board_on_power(); }
+void sb_hal_wifi_power(bool on) { wifi_board_power(on); }

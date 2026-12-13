@@ -48,6 +48,11 @@ bool sb_hal_battery(int *percent, bool *charging);
  *  only calls this when no alarm is due soon. Boards without updates ignore it. */
 void sb_hal_ota_start(const char *url);
 
+/* ---- Power: is a cable connected (or no battery at all)? And Wi-Fi on or off to save power. */
+bool sb_hal_on_power(void);
+/** Switches the Wi-Fi radio. Off, the clock still keeps time and rings. */
+void sb_hal_wifi_power(bool on);
+
 /* ---- Power button, on boards that have one (others always return NONE). */
 typedef enum { SB_BUTTON_NONE, SB_BUTTON_SHORT, SB_BUTTON_LONG } sb_button_t;
 /** The last press of the power button since the previous call. */

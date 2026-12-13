@@ -91,6 +91,11 @@ bool sb_hal_plugin_load(const sb_plugin_ref_t *ref, const sb_plugin_api_t *api, 
     return false;
 }
 void sb_hal_plugin_unload(const char *name) { (void)name; FAKE.plugin_unloads++; }
+bool sb_hal_on_power(void) { return !FAKE.on_battery; }
+void sb_hal_wifi_power(bool on) {
+    FAKE.wifi_off = !on;
+    FAKE.wifi_switches++;
+}
 sb_button_t sb_hal_power_button(void) {
     const sb_button_t b = FAKE.button;
     FAKE.button = SB_BUTTON_NONE;

@@ -1444,6 +1444,107 @@ TEST(update_waits_for_an_alarm_that_is_due) {
     CHECK(sb_core_view()->update == SB_UPDATE_CURRENT);
 }
 
+/* ---- Power modes */
+
+TEST(automatic_power_mode_follows_cable_and_battery) {
+    fake_set_time(2026, 12, 7, MON, 10, 0, 0);
+    FAKE.has_battery = true;
+    FAKE.battery = 80;
+    sb_core_init();
+    sb_core_net_state(true);
+    config_message("");
+    sb_core_tick();
+    CHECK(sb_core_view()->power_mode == SB_POWER_AUTO);
+    CHECK(sb_core_view()->power_now == SB_POWER_ON); /* on the cable */
+    CHECK(!FAKE.wifi_off);
+    CHECK(FAKE.brightness == 100);
+
+    FAKE.on_battery = true;
+    sb_core_tick();
+    CHECK(sb_core_view()->power_now == SB_POWER_SAVER);
+    CHECK(sb_core_view()->saver);
+    CHECK(FAKE.brightness == SB_POWER_DIM);
+    CHECK(!FAKE.wifi_off); /* syncs first */
+    sb_core_net_state(true);
+    fake_advance_ms(SB_POWER_SYNC_ONLINE_MS + 1000);
+    sb_core_tick();
+    CHECK(FAKE.wifi_off); /* synced: Wi-Fi off */
+    sb_core_net_state(false);
+    sb_core_tick();
+    CHECK(sb_core_view()->status[0] == '\0'); /* no "offline" warning when that is on purpose */
+    fake_advance_ms(SB_POWER_SYNC_MS);
+    sb_core_tick();
+    CHECK(!FAKE.wifi_off); /* next sync */
+    fake_advance_ms(SB_POWER_SYNC_MAX_MS + 1000);
+    sb_core_tick();
+    CHECK(FAKE.wifi_off); /* no connection came: gives up until the next one */
+
+    FAKE.battery = 15;
+    fake_advance_ms(SB_BATTERY_CHECK_MS + 1000);
+    sb_core_tick();
+    sb_core_tick();
+    CHECK(sb_core_view()->power_now == SB_POWER_SLEEP);
+}
+
+TEST(sleep_mode_darkens_but_alarms_still_ring) {
+    fake_set_time(2026, 12, 7, MON, 6, 40, 0);
+    FAKE.on_battery = true;
+    sb_core_init();
+    sb_core_net_state(true);
+    config_message("{\"id\":\"a1\",\"time\":\"06:45\",\"days\":127}");
+    sb_core_set_power_mode(SB_POWER_SLEEP);
+    sb_core_tick();
+    CHECK(FAKE.brightness == SB_POWER_DIM);
+    fake_advance_ms(SB_POWER_DARK_AFTER_MS + 1000);
+    sb_core_tick();
+    CHECK(FAKE.brightness == 0);
+    sb_core_net_state(false);
+    fake_advance_ms(SB_POWER_SYNC_MAX_MS);
+    sb_core_tick();
+    CHECK(sb_core_can_sleep());
+    CHECK(!sb_core_touch()); /* the first touch only wakes */
+    sb_core_tick();
+    CHECK(FAKE.brightness == SB_POWER_DIM);
+    CHECK(sb_core_touch());
+    fake_advance_ms(SB_POWER_DARK_AFTER_MS + 1000);
+    sb_core_tick();
+    CHECK(FAKE.brightness == 0);
+    FAKE.button = SB_BUTTON_SHORT; /* the key wakes too */
+    sb_core_tick();
+    CHECK(FAKE.brightness == SB_POWER_DIM);
+
+    fake_set_time(2026, 12, 7, MON, 6, 45, 1); /* dark again, then the alarm */
+    fake_advance_ms(SB_POWER_DARK_AFTER_MS + 1000);
+    sb_core_tick();
+    sb_core_tick();
+    CHECK(FAKE.audio_on);
+    CHECK(FAKE.brightness == 100);
+    CHECK(!sb_core_can_sleep());
+
+    sb_core_init(); /* the mode is kept */
+    sb_core_tick();
+    CHECK(sb_core_view()->power_mode == SB_POWER_SLEEP);
+}
+
+TEST(runtime_is_measured_on_battery) {
+    fake_set_time(2026, 12, 7, MON, 10, 0, 0);
+    FAKE.has_battery = true;
+    FAKE.on_battery = true;
+    FAKE.battery = 80;
+    sb_core_init();
+    sb_core_set_power_mode(SB_POWER_ON);
+    sb_core_tick();
+    CHECK(sb_core_view()->runtime_min == -1);
+    FAKE.battery = 70; /* 10 % in an hour: 7 hours left */
+    fake_advance_ms(60u * 60u * 1000u);
+    sb_core_tick();
+    sb_core_tick();
+    CHECK(sb_core_view()->runtime_min >= 415 && sb_core_view()->runtime_min <= 425);
+    FAKE.on_battery = false; /* cable: no runtime */
+    sb_core_tick();
+    CHECK(sb_core_view()->runtime_min == -1);
+}
+
 int main(void) {
     RUN(minute_key_counts_minutes_across_days);
     RUN(matches_respects_weekdays_and_enabled);
@@ -1502,6 +1603,9 @@ int main(void) {
     RUN(long_press_asks_before_switching_off);
     RUN(info_checks_for_an_update_and_installs_it);
     RUN(update_waits_for_an_alarm_that_is_due);
+    RUN(automatic_power_mode_follows_cable_and_battery);
+    RUN(sleep_mode_darkens_but_alarms_still_ring);
+    RUN(runtime_is_measured_on_battery);
     printf("\n%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }

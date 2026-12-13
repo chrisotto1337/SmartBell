@@ -6,6 +6,8 @@
  */
 #include "board.h"
 #include "board_io.h"
+#include "driver/gpio.h"
+#include "esp_sleep.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_ota_ops.h"
@@ -48,6 +50,20 @@ static void confirm_update_later(void) {
     }
 }
 
+/* LVGL time from esp_timer, which keeps counting through light sleep. */
+static uint32_t tick_ms(void) { return (uint32_t)(esp_timer_get_time() / 1000); }
+
+/* Display dark, Wi-Fi off, nothing to do (power mode "Sleep"): the chip naps for up to a
+ * second. A touch wakes it at once; the power key and alarms are checked after each nap,
+ * so an alarm rings at most a second late. */
+static void light_sleep(void) {
+    gpio_wakeup_enable(PIN_TOUCH_INT, GPIO_INTR_LOW_LEVEL);
+    esp_sleep_enable_gpio_wakeup();
+    esp_sleep_enable_timer_wakeup(1000 * 1000);
+    esp_light_sleep_start();
+    gpio_wakeup_disable(PIN_TOUCH_INT);
+}
+
 void app_main(void) {
     esp_err_t err = nvs_flash_init();
     if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
@@ -58,7 +74,7 @@ void app_main(void) {
 
     i2c_init();
     lv_init();
-    lv_tick_set_cb((lv_tick_get_cb_t)xTaskGetTickCount); /* FREERTOS_HZ = 1000, so ticks are ms */
+    lv_tick_set_cb(tick_ms);
     display_init();
     touch_init();
     audio_init();
@@ -73,6 +89,9 @@ void app_main(void) {
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
              (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+    const gpio_config_t touch_int = {.pin_bit_mask = 1ULL << PIN_TOUCH_INT, .mode = GPIO_MODE_INPUT,
+                                     .pull_up_en = GPIO_PULLUP_ENABLE};
+    gpio_config(&touch_int);
     for (;;) {
         net_poll();
         voice_poll();
@@ -80,6 +99,10 @@ void app_main(void) {
         sb_ui_render(sb_core_view());
         const uint32_t wait = lv_timer_handler();
         confirm_update_later();
-        vTaskDelay(pdMS_TO_TICKS(wait < 5 ? 5 : wait > 20 ? 20 : wait));
+        if (sb_core_can_sleep()) {
+            light_sleep();
+        } else {
+            vTaskDelay(pdMS_TO_TICKS(wait < 5 ? 5 : wait > 20 ? 20 : wait));
+        }
     }
 }
