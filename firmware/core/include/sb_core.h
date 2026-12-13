@@ -29,7 +29,23 @@ typedef enum {
     SB_MODE_BRIGHTNESS, /* brightness by day */
     SB_MODE_INFO,       /* version, battery, Wi-Fi, memory */
     SB_MODE_POWER_OFF,  /* asks before switching off */
+    SB_MODE_BATTERY,    /* battery and power modes */
 } sb_mode_t;
+
+/** Power modes on the battery screen. */
+typedef enum {
+    SB_POWER_AUTO,  /* on a cable ALWAYS_ON, on battery SAVER, below 20 % SLEEP */
+    SB_POWER_ON,    /* bright, animations, Wi-Fi always on */
+    SB_POWER_SAVER, /* black face, dimmed, no animations, Wi-Fi only to sync */
+    SB_POWER_SLEEP, /* like SAVER, and the display goes off after 15 s */
+    SB_POWER_COUNT
+} sb_power_t;
+#define SB_POWER_SYNC_MS (15u * 60u * 1000u) /* Wi-Fi sync in the saving modes */
+#define SB_POWER_SYNC_MAX_MS 120000u
+#define SB_POWER_SYNC_ONLINE_MS 20000u /* online this long: the sync is done */
+#define SB_POWER_DARK_AFTER_MS 15000u
+#define SB_POWER_AUTO_SLEEP_PERCENT 20
+#define SB_POWER_DIM 40 /* brightness cap in the saving modes */
 
 /** "Check for update" on the info screen. */
 typedef enum {
@@ -106,6 +122,11 @@ typedef struct {
     bool screen_off;                  /* switched off with the power button */
     sb_update_t update;
     char update_version[16];
+    sb_power_t power_mode;  /* chosen */
+    sb_power_t power_now;   /* in effect (AUTO resolved) */
+    bool on_power;          /* cable connected */
+    bool saver;             /* dark face, no animations */
+    int runtime_min;        /* measured time left on battery, -1 while unknown */
     int mem_internal_kb, mem_psram_kb; /* -1 if unknown, filled on the info screen */
 } sb_view_t;
 
@@ -144,6 +165,12 @@ void sb_core_open_apps(void);
 void sb_core_open_brightness(void);
 void sb_core_open_info(void);
 void sb_core_back_to_menu(void);
+/** Battery screen. */
+void sb_core_open_battery(void);
+void sb_core_set_power_mode(sb_power_t mode);
+/** True when the board may put the chip into light sleep for a moment (display dark, nothing to do). */
+bool sb_core_can_sleep(void);
+
 /** Info screen: asks the server for a newer firmware, then installs it. */
 void sb_core_check_update(void);
 void sb_core_install_update(void);

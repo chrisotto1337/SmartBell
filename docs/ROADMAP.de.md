@@ -61,3 +61,4 @@ Sprachweg mit Claude, KI-Profil pro Mitglied, Schutzmaßnahmen für Minderjähri
 - Andere Familien und Freunde kommen dazu, SmartBell als Geburtstagsgeschenk
 - Ziel-Board Waveshare 1.75C (RTC, Bewegungssensor, eingebauter Lautsprecher)
 - Günstigere Hardware nur mit Skins und Skript-Apps
+- Aus dem Stromsparmodus "Schlafen" aufwachen, wenn man den Wecker hochhebt (Bewegungssensor am 1.75C)

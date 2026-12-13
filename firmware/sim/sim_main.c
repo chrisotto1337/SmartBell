@@ -67,6 +67,14 @@ bool sb_hal_power_off(void) {
     return true;
 }
 
+/* ?battery=70 means on battery; without it, or with &charging, the simulator is on a cable. */
+bool sb_hal_on_power(void) {
+    const int b = js_battery();
+    return b < 0 || b >= 1000;
+}
+/* The browser's connection is not a radio: the simulator stays online. */
+void sb_hal_wifi_power(bool on) { (void)on; }
+
 bool sb_hal_memory(int *internal_kb, int *psram_kb) {
     (void)internal_kb;
     (void)psram_kb;

@@ -6,5 +6,6 @@
 #define SB_ICON_WIFI "\xEE\x86\xAE" /* wifi */
 #define SB_ICON_BRIGHTNESS "\xEE\x85\xB8" /* sun */
 #define SB_ICON_INFO "\xEE\x83\xB9" /* info */
+#define SB_ICON_BATTERY "\xEE\x81\x97" /* battery-medium */
 #define SB_ICON_MINUS "\xEE\x84\x9C" /* minus */
 #define SB_ICON_PLUS "\xEE\x84\xBD" /* plus */

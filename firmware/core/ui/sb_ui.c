@@ -37,7 +37,10 @@ static struct {
     lv_obj_t *pattern;
     /* The menu: entries in a circle around the time */
     lv_obj_t *launcher, *menu_center, *menu_time, *menu_hint;
-    lv_obj_t *menu_items[5], *menu_dots[5], *menu_labels[5];
+    lv_obj_t *menu_items[6], *menu_dots[6], *menu_labels[6];
+    /* Battery and power modes */
+    lv_obj_t *batt_scr, *bs_title, *bs_level, *bs_runtime, *bs_rows[SB_POWER_COUNT], *bs_names[SB_POWER_COUNT],
+        *bs_descs[SB_POWER_COUNT], *bs_back, *bs_back_label;
     int menu_ai; /* -1 until laid out, then whether Claude is in the circle */
     /* Apps, from the menu */
     lv_obj_t *apps, *apps_title, *apps_empty, *apps_back, *apps_back_label;
@@ -530,7 +533,7 @@ static void on_app_press(lv_event_t *e) {
 
 /* ---- The menu */
 
-enum { M_APPS, M_TALK, M_WIFI, M_BRIGHTNESS, M_INFO, M_COUNT };
+enum { M_APPS, M_TALK, M_WIFI, M_BRIGHTNESS, M_BATTERY, M_INFO, M_COUNT };
 
 static const struct {
     const char *icon;
@@ -540,6 +543,7 @@ static const struct {
     [M_TALK] = {SB_ICON_TALK, 0x7a68e0},
     [M_WIFI] = {SB_ICON_WIFI, 0x2f86d8},
     [M_BRIGHTNESS] = {SB_ICON_BRIGHTNESS, 0xc98a12},
+    [M_BATTERY] = {SB_ICON_BATTERY, 0x3f9a4f},
     [M_INFO] = {SB_ICON_INFO, 0x2f9c7f},
 };
 
@@ -549,6 +553,7 @@ static void on_menu(lv_event_t *e) {
     case M_TALK: sb_core_open_talk(); break;
     case M_WIFI: sb_core_open_wifi(); break;
     case M_BRIGHTNESS: sb_core_open_brightness(); break;
+    case M_BATTERY: sb_core_open_battery(); break;
     case M_INFO: sb_core_open_info(); break;
     default: break;
     }
@@ -620,6 +625,10 @@ static void on_update(lv_event_t *e) {
     } else {
         sb_core_check_update();
     }
+}
+
+static void on_power_mode(lv_event_t *e) {
+    sb_core_set_power_mode((sb_power_t)(intptr_t)lv_event_get_user_data(e));
 }
 
 static void build_menu(lv_obj_t *scr) {
@@ -729,6 +738,35 @@ static void build_menu(lv_obj_t *scr) {
     lv_obj_set_style_text_font(U.info_update_label, &sb_font_small, 0);
     lv_obj_align(U.info_update, LV_ALIGN_TOP_MID, 0, 324);
     U.info_back = back_pill(U.info, on_menu_back, &U.info_back_label);
+
+    /* Battery: level, measured time left, and the four power modes to choose from */
+    U.batt_scr = layer(scr, C_NIGHT);
+    U.bs_title = text(U.batt_scr, &sb_font_title, C_PAPER, LV_ALIGN_TOP_MID, 36);
+    U.bs_level = text(U.batt_scr, &sb_font_text, C_PAPER, LV_ALIGN_TOP_MID, 82);
+    U.bs_runtime = text(U.batt_scr, &sb_font_small, C_MIST, LV_ALIGN_TOP_MID, 112);
+    for (int i = 0; i < SB_POWER_COUNT; i++) {
+        lv_obj_t *b = lv_button_create(U.batt_scr);
+        lv_obj_remove_style_all(b);
+        lv_obj_set_size(b, 300, 56);
+        lv_obj_align(b, LV_ALIGN_TOP_MID, 0, 144 + i * 60);
+        lv_obj_set_style_radius(b, 18, 0);
+        lv_obj_set_style_bg_color(b, lv_color_hex(C_RAISED), 0);
+        lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_color(b, lv_color_hex(C_LINE), LV_STATE_PRESSED);
+        lv_obj_set_style_border_color(b, lv_color_hex(MENU[M_BATTERY].color), 0);
+        lv_obj_add_event_cb(b, on_power_mode, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+        U.bs_names[i] = text(b, &sb_font_small, C_PAPER, LV_ALIGN_TOP_LEFT, 0);
+        lv_obj_align(U.bs_names[i], LV_ALIGN_TOP_LEFT, 18, 5);
+        U.bs_descs[i] = text(b, &sb_font_small, C_MIST, LV_ALIGN_TOP_LEFT, 0);
+        lv_obj_set_style_text_opa(U.bs_descs[i], LV_OPA_80, 0);
+        lv_obj_align(U.bs_descs[i], LV_ALIGN_TOP_LEFT, 18, 27);
+        lv_label_set_long_mode(U.bs_descs[i], LV_LABEL_LONG_MODE_DOTS);
+        lv_obj_set_size(U.bs_descs[i], 266, 24);
+        lv_obj_set_style_text_align(U.bs_descs[i], LV_TEXT_ALIGN_LEFT, 0);
+        U.bs_rows[i] = b;
+    }
+    U.bs_back = back_pill(U.batt_scr, on_menu_back, &U.bs_back_label);
+    lv_obj_align(U.bs_back, LV_ALIGN_BOTTOM_MID, 0, -14);
 }
 
 static void on_power_yes(lv_event_t *e) {
@@ -1216,6 +1254,41 @@ static void render_brightness(const sb_view_t *v, const sb_view_t *o, bool f) {
     lv_obj_set_hidden(U.bright_note, !v->night);
 }
 
+static void render_battery(const sb_view_t *v, bool f) {
+    const sb_locale_t l = v->locale;
+    static const sb_text_id_t NAMES[SB_POWER_COUNT] = {SB_TXT_POWER_AUTO, SB_TXT_POWER_ON, SB_TXT_POWER_SAVER,
+                                                       SB_TXT_POWER_SLEEP};
+    static const sb_text_id_t DESCS[SB_POWER_COUNT] = {SB_TXT_POWER_AUTO, SB_TXT_POWER_ON_DESC,
+                                                       SB_TXT_POWER_SAVER_DESC, SB_TXT_POWER_SLEEP_DESC};
+    char level[48], runtime[48], now[48];
+    if (v->battery < 0) {
+        lv_snprintf(level, sizeof(level), "%s", sb_text(l, SB_TXT_NO_BATTERY));
+    } else if (v->on_power) {
+        lv_snprintf(level, sizeof(level), "%d %%, %s", v->battery,
+                    sb_text(l, v->charging ? SB_TXT_INFO_CHARGING : SB_TXT_ON_CABLE));
+    } else {
+        lv_snprintf(level, sizeof(level), "%d %%", v->battery);
+    }
+    runtime[0] = '\0';
+    if (v->battery >= 0 && !v->on_power) {
+        if (v->runtime_min >= 0) {
+            lv_snprintf(runtime, sizeof(runtime), sb_text(l, SB_TXT_RUNTIME), v->runtime_min / 60, v->runtime_min % 60);
+        } else {
+            lv_snprintf(runtime, sizeof(runtime), "%s", sb_text(l, SB_TXT_RUNTIME_MEASURING));
+        }
+    }
+    if (f || strcmp(lv_label_get_text(U.bs_level), level) != 0) lv_label_set_text(U.bs_level, level);
+    if (f || strcmp(lv_label_get_text(U.bs_runtime), runtime) != 0) lv_label_set_text(U.bs_runtime, runtime);
+    lv_snprintf(now, sizeof(now), sb_text(l, SB_TXT_POWER_AUTO_NOW), sb_text(l, NAMES[v->power_now]));
+    for (int i = 0; i < SB_POWER_COUNT; i++) {
+        const char *name = sb_text(l, NAMES[i]);
+        const char *desc = i == SB_POWER_AUTO ? now : sb_text(l, DESCS[i]);
+        if (f || strcmp(lv_label_get_text(U.bs_names[i]), name) != 0) lv_label_set_text(U.bs_names[i], name);
+        if (f || strcmp(lv_label_get_text(U.bs_descs[i]), desc) != 0) lv_label_set_text(U.bs_descs[i], desc);
+        lv_obj_set_style_border_width(U.bs_rows[i], i == (int)v->power_mode ? 3 : 0, 0);
+    }
+}
+
 static void render_update(const sb_view_t *v) {
     static const sb_text_id_t LABEL[] = {
         [SB_UPDATE_IDLE] = SB_TXT_UPDATE_CHECK,         [SB_UPDATE_CHECKING] = SB_TXT_UPDATE_CHECKING,
@@ -1282,6 +1355,8 @@ void sb_ui_render(const sb_view_t *v) {
     show(U.apps, v->mode == SB_MODE_APPS);
     show(U.bright, v->mode == SB_MODE_BRIGHTNESS);
     show(U.info, v->mode == SB_MODE_INFO);
+    show(U.batt_scr, v->mode == SB_MODE_BATTERY);
+    if (v->mode == SB_MODE_BATTERY) render_battery(v, f || o->mode != SB_MODE_BATTERY);
     show(U.poweroff, v->mode == SB_MODE_POWER_OFF);
     if (v->mode == SB_MODE_POWER_OFF) set_text(U.po_next, v->next, o->next, f || o->mode != SB_MODE_POWER_OFF);
     if (v->mode == SB_MODE_WIFI) render_wifi(v, o, f);
@@ -1310,8 +1385,8 @@ void sb_ui_render(const sb_view_t *v) {
         lv_obj_set_hidden(U.apps_empty, v->app_count > 0);
     }
     if (f) {
-        static const sb_text_id_t NAMES[M_COUNT] = {SB_TXT_APPS, SB_TXT_MENU_TALK, SB_TXT_WIFI, SB_TXT_BRIGHTNESS,
-                                                     SB_TXT_INFO};
+        static const sb_text_id_t NAMES[M_COUNT] = {SB_TXT_APPS,       SB_TXT_MENU_TALK, SB_TXT_WIFI,
+                                                     SB_TXT_BRIGHTNESS, SB_TXT_BATTERY,   SB_TXT_INFO};
         for (int i = 0; i < M_COUNT; i++) lv_label_set_text(U.menu_labels[i], sb_text(v->locale, NAMES[i]));
         lv_label_set_text(U.menu_hint, sb_text(v->locale, SB_TXT_MENU_CLOSE));
         lv_label_set_text(U.apps_title, sb_text(v->locale, SB_TXT_APPS));
@@ -1326,6 +1401,8 @@ void sb_ui_render(const sb_view_t *v) {
         lv_label_set_text(U.apps_back_label, sb_text(v->locale, SB_TXT_WIFI_BACK));
         lv_label_set_text(U.bright_back_label, sb_text(v->locale, SB_TXT_WIFI_BACK));
         lv_label_set_text(U.info_back_label, sb_text(v->locale, SB_TXT_WIFI_BACK));
+        lv_label_set_text(U.bs_title, sb_text(v->locale, SB_TXT_BATTERY));
+        lv_label_set_text(U.bs_back_label, sb_text(v->locale, SB_TXT_WIFI_BACK));
         lv_label_set_text(U.talk_note, sb_text(v->locale, SB_TXT_TALK_AI_NOTE));
         lv_label_set_text(U.talk_back_label, sb_text(v->locale, SB_TXT_CLOCK));
         lv_label_set_text(U.connecting_wifi_label, sb_text(v->locale, SB_TXT_WIFI));
@@ -1357,10 +1434,15 @@ void sb_ui_render(const sb_view_t *v) {
     const bool theme_changed = U.first || memcmp(&v->theme, &o->theme, sizeof(v->theme)) != 0;
     if (theme_changed) apply_theme(&v->theme);
     if (theme_changed || v->battery != o->battery || v->charging != o->charging) update_battery(v);
-    /* At night the face is calm: no running seconds ring, no pattern. */
-    if (theme_changed || v->night != o->night) {
-        lv_obj_set_hidden(U.seconds, !v->theme.show_seconds || v->night);
-        lv_obj_set_hidden(U.pattern, v->night);
+    /* At night and when saving power the face is calm: no running seconds ring, no pattern.
+     * Saving power also turns the background black: an AMOLED pixel that is off uses nothing. */
+    if (theme_changed || v->night != o->night || v->saver != o->saver) {
+        const bool calm = v->night || v->saver;
+        lv_obj_set_hidden(U.seconds, !v->theme.show_seconds || calm);
+        lv_obj_set_hidden(U.pattern, calm);
+        lv_obj_set_hidden(U.sun, v->saver);
+        lv_obj_set_style_bg_color(U.clock, v->saver ? lv_color_black() : col(&v->theme, SB_COLOR_BACKGROUND), 0);
+        lv_obj_set_style_bg_color(U.launcher, v->saver ? lv_color_black() : col(&v->theme, SB_COLOR_BACKGROUND), 0);
     }
     if (f || strcmp(v->time, o->time) != 0) place_sun(v->time);
     if (f || v->second != o->second) lv_arc_set_value(U.seconds, v->time_known ? v->second + 1 : 0);

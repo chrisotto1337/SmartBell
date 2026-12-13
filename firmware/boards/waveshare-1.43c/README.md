@@ -21,6 +21,8 @@ The pins come from third-party sources, not from the Waveshare schematic. Check 
 
 Measure the battery voltage once with a multimeter and compare it with the log line `battery` to fix `BAT_DIVIDER`.
 
+The 1.43C has no power chip that reports the cable. For the power modes (menu → Battery) the clock counts as "on the cable" while it charges or while the cell is above 4.15 V. With **Automatic**, a full battery without cable therefore stays in "Always on" until it drops below 4.15 V.
+
 ## Build and flash
 
 You need [ESP-IDF 5.4](https://docs.espressif.com/projects/esp-idf/en/v5.4.2/esp32s3/get-started/). Then:

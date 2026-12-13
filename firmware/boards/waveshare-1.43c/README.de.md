@@ -21,6 +21,8 @@ Die Pins stammen aus Quellen Dritter, nicht aus dem Schaltplan von Waveshare. Vo
 
 Die Akkuspannung einmal mit dem Multimeter messen und mit der Logzeile `battery` vergleichen, um `BAT_DIVIDER` zu korrigieren.
 
+Der 1.43C hat keinen Power-Chip, der das Kabel meldet. Für die Stromsparmodi (Menü → Batterie) gilt der Wecker als "am Kabel", solange er lädt oder der Akku über 4,15 V liegt. Mit **Automatik** bleibt ein voller Akku ohne Kabel deshalb auf "Immer an", bis er unter 4,15 V fällt.
+
 ## Bauen und flashen
 
 Du brauchst [ESP-IDF 5.4](https://docs.espressif.com/projects/esp-idf/en/v5.4.2/esp32s3/get-started/). Dann:
