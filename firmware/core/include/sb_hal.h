@@ -48,6 +48,9 @@ bool sb_hal_battery(int *percent, bool *charging);
  *  only calls this when no alarm is due soon. Boards without updates ignore it. */
 void sb_hal_ota_start(const char *url);
 
+/* ---- Info: free memory in KB, for the info screen. False if the board cannot tell. */
+bool sb_hal_memory(int *internal_kb, int *psram_kb);
+
 /* ---- Wi-Fi profiles. The board keeps names and passwords (encrypted where it can);
  *  the core only ever sees names. The clock uses the profile that was chosen last,
  *  it never switches by itself. */

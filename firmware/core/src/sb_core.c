@@ -1,6 +1,7 @@
 #include "sb_core.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "cJSON.h"
@@ -13,9 +14,10 @@
 #define KEY_ID "dev_id"
 #define KEY_SECRET "dev_secret"
 #define KEY_CONFIG "config"
+#define KEY_BRIGHTNESS "brightness"
 #define CONFIG_JSON_MAX 12288
 
-typedef enum { UI_CLOCK, UI_LAUNCHER, UI_APP, UI_PLUGIN, UI_TALK, UI_WIFI } ui_mode_t;
+typedef enum { UI_CLOCK, UI_LAUNCHER, UI_APP, UI_PLUGIN, UI_TALK, UI_WIFI, UI_APPS, UI_BRIGHTNESS, UI_INFO } ui_mode_t;
 
 static struct {
     char device_id[40];
@@ -37,6 +39,8 @@ static struct {
     /* night mode and battery */
     uint64_t wake_until;
     int brightness;
+    int day_brightness;
+    bool dim;
     int battery, battery_sent;
     bool charging, charging_sent;
     uint64_t battery_checked;
@@ -403,7 +407,12 @@ static void build_view(const sb_time_t *now, bool time_known) {
                                               SB_TXT_TALK_AGAIN, SB_TXT_TALK_ERROR};
         snprintf(v->talk_status, sizeof(v->talk_status), "%s", sb_text(loc, STATUS[S.talk]));
     }
-    v->night = S.brightness < 100 && S.ringer.state != SB_RINGER_RINGING;
+    v->night = S.dim;
+    v->day_brightness = S.day_brightness;
+    v->mem_internal_kb = v->mem_psram_kb = -1;
+    if (S.ui == UI_INFO && !sb_hal_memory(&v->mem_internal_kb, &v->mem_psram_kb)) {
+        v->mem_internal_kb = v->mem_psram_kb = -1;
+    }
     v->brightness = S.brightness;
     v->battery = S.battery;
     v->charging = S.charging;
@@ -418,7 +427,7 @@ static void build_view(const sb_time_t *now, bool time_known) {
     v->wifi_screen = S.wifi_screen;
     snprintf(v->wifi_name, sizeof(v->wifi_name), "%s", S.wifi_name);
     snprintf(v->wifi_note, sizeof(v->wifi_note), "%s", S.wifi_note);
-    if (S.ui == UI_WIFI) {
+    if (S.ui == UI_WIFI || S.ui == UI_INFO) {
         sb_hal_wifi_list(&v->wifi);
         v->net_count = S.wifi_screen == SB_WIFI_SCAN ? sb_hal_wifi_scan_results(v->nets, SB_MAX_NETS) : 0;
     }
@@ -433,6 +442,12 @@ static void build_view(const sb_time_t *now, bool time_known) {
         v->mode = SB_MODE_LAUNCHER;
     } else if (S.ui == UI_WIFI) {
         v->mode = SB_MODE_WIFI;
+    } else if (S.ui == UI_APPS) {
+        v->mode = SB_MODE_APPS;
+    } else if (S.ui == UI_BRIGHTNESS) {
+        v->mode = SB_MODE_BRIGHTNESS;
+    } else if (S.ui == UI_INFO) {
+        v->mode = SB_MODE_INFO;
     } else if (S.config.paired) {
         v->mode = SB_MODE_CLOCK;
     } else {
@@ -451,11 +466,17 @@ void sb_core_init(void) {
     S.battery = -1;
     S.battery_sent = -100;
     S.brightness = -1;
+    S.day_brightness = 100;
     S.open_plugin = -1;
     sb_plugins_init(&PLUGIN_HOST);
     sb_plugins_set_drawer(draw);
     load_identity();
     load_config();
+    char stored[8];
+    if (sb_hal_storage_read(KEY_BRIGHTNESS, stored, sizeof(stored))) {
+        const int b = atoi(stored);
+        if (b >= SB_DAY_BRIGHTNESS_MIN && b <= 100) S.day_brightness = b;
+    }
     sb_plugins_config(S.config.plugins, S.config.plugin_count, true);
     sb_core_tick();
 }
@@ -498,10 +519,12 @@ static bool is_night(void) {
     return from < to ? (m >= from && m < to) : (m >= from || m < to);
 }
 
-/** Full brightness by day, while ringing and shortly after a touch; dim at night. */
+/** Day brightness (full unless set lower on the clock), full while ringing, dim at night. */
 static void update_brightness(uint64_t now_ms) {
-    int b = 100;
-    if (is_night() && S.ringer.state != SB_RINGER_RINGING && now_ms >= S.wake_until) b = S.config.night.brightness;
+    const bool ringing = S.ringer.state == SB_RINGER_RINGING;
+    S.dim = is_night() && !ringing && now_ms >= S.wake_until;
+    int b = ringing ? 100 : S.day_brightness;
+    if (S.dim) b = S.config.night.brightness;
     if (b != S.brightness) {
         S.brightness = b;
         sb_hal_display_brightness(b);
@@ -750,6 +773,40 @@ void sb_core_app_tap(int x, int y) {
     if (!sb_app_tap(x, y, app_env(), err, sizeof(err))) app_failed(err);
 }
 
+/* ---- Menu and its submenus */
+
+static void open_ui(ui_mode_t ui) {
+    if (S.ringer.state == SB_RINGER_RINGING) return;
+    sb_app_stop();
+    S.ui = ui;
+    S.last_touch = sb_hal_millis();
+}
+
+void sb_core_open_apps(void) { open_ui(UI_APPS); }
+void sb_core_open_brightness(void) { open_ui(UI_BRIGHTNESS); }
+void sb_core_open_info(void) { open_ui(UI_INFO); }
+
+/** Back to the circle, or to the clock where there is no menu (before pairing). */
+void sb_core_back_to_menu(void) {
+    if (S.config.paired) {
+        sb_core_open_launcher();
+    } else {
+        sb_core_close_app();
+    }
+}
+
+void sb_core_set_day_brightness(int percent) {
+    if (percent < SB_DAY_BRIGHTNESS_MIN) percent = SB_DAY_BRIGHTNESS_MIN;
+    if (percent > 100) percent = 100;
+    S.last_touch = sb_hal_millis();
+    if (percent == S.day_brightness) return;
+    S.day_brightness = percent;
+    char value[8];
+    snprintf(value, sizeof(value), "%d", percent);
+    sb_hal_storage_write(KEY_BRIGHTNESS, value);
+    update_brightness(sb_hal_millis()); /* right away, while the finger is on the slider */
+}
+
 /* ---- Wi-Fi screens */
 
 static void wifi_screen(sb_wifi_screen_t screen) {
@@ -775,7 +832,7 @@ void sb_core_open_wifi(void) {
 void sb_core_wifi_back(void) {
     if (S.ui != UI_WIFI) return;
     switch (S.wifi_screen) {
-    case SB_WIFI_LIST: sb_core_close_app(); break;
+    case SB_WIFI_LIST: sb_core_back_to_menu(); break;
     case SB_WIFI_PASSWORD: wifi_screen(SB_WIFI_SCAN); break;
     default: wifi_screen(SB_WIFI_LIST); break;
     }
