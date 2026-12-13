@@ -13,6 +13,9 @@ static esp_lcd_panel_handle_t panel;
 static esp_lcd_panel_io_handle_t panel_io;
 
 #define BUF_LINES 40
+#ifndef BOARD_ROTATE_180
+#define BOARD_ROTATE_180 0
+#endif
 
 static const sh8601_lcd_init_cmd_t INIT_CMDS[] = {
     {0xFE, (uint8_t[]){0x00}, 1, 0},
@@ -35,11 +38,26 @@ static bool on_flush_done(esp_lcd_panel_io_handle_t io, esp_lcd_panel_io_event_d
 
 static void flush(lv_display_t *disp, const lv_area_t *area, uint8_t *px) {
     (void)disp;
-    lv_draw_sw_rgb565_swap(px, lv_area_get_size(area)); /* the panel wants big-endian */
+    const uint32_t count = lv_area_get_size(area);
+    lv_draw_sw_rgb565_swap(px, count); /* the panel wants big-endian */
+#if BOARD_ROTATE_180
+    /* Turned by 180 degrees: the area moves to the opposite corner and its pixels
+     * run backwards. In place, so no second buffer in the scarce internal RAM. */
+    uint16_t *p = (uint16_t *)px;
+    for (uint32_t i = 0, j = count - 1; i < j; i++, j--) {
+        const uint16_t t = p[i];
+        p[i] = p[j];
+        p[j] = t;
+    }
+    esp_lcd_panel_draw_bitmap(panel, LCD_WIDTH - 1 - area->x2, LCD_HEIGHT - 1 - area->y2, LCD_WIDTH - area->x1,
+                              LCD_HEIGHT - area->y1, px);
+#else
     esp_lcd_panel_draw_bitmap(panel, area->x1, area->y1, area->x2 + 1, area->y2 + 1, px);
+#endif
 }
 
-/* The CO5300 only accepts windows that start on even and end on odd pixels. */
+/* The CO5300 only accepts windows that start on even and end on odd pixels.
+ * 466 - 1 is odd, so the 180 degree turn keeps that. */
 static void round_area(lv_event_t *e) {
     lv_area_t *a = lv_event_get_invalidated_area(e);
     a->x1 &= ~1;
