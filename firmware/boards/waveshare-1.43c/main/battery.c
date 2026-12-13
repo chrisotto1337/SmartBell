@@ -55,6 +55,6 @@ bool board_battery(int *percent, bool *charging) {
     return true;
 }
 
-/* The PWR key of the 1.43C is not wired to anything the firmware can read. */
+/* The 1.43C has no power chip; Waveshare's examples only read its BOOT key (GPIO 0). */
 int board_power_button(void) { return 0; }
 bool board_power_off(void) { return false; }
