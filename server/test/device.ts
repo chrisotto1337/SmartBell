@@ -13,6 +13,7 @@ export class FakeDevice {
   closed = false;
 
   private connectedAs = "";
+  private lastHello: object | null = null;
 
   async connect(id = this.id) {
     this.connectedAs = id;
@@ -22,7 +23,10 @@ export class FakeDevice {
     this.closed = false;
     this.ws.accept();
     this.ws.addEventListener("message", (e) => {
-      this.inbox.push(JSON.parse(e.data as string));
+      const msg = JSON.parse(e.data as string) as Message;
+      this.inbox.push(msg);
+      // Like the firmware: forget the config and ask for a new code.
+      if (msg.type === "unpaired" && this.lastHello) this.send(this.lastHello);
       this.waiters.splice(0).forEach((w) => w());
     });
     this.ws.addEventListener("close", () => {
@@ -37,7 +41,8 @@ export class FakeDevice {
   }
 
   hello(secret = this.secret, caps: object = { board: "test" }) {
-    this.send({ type: "hello", deviceId: this.connectedAs, secret, fw: "0.2.0", caps });
+    this.lastHello = { type: "hello", deviceId: this.connectedAs, secret, fw: "0.2.0", caps };
+    this.send(this.lastHello);
   }
 
   /** Waits for the next message of a type, skipping others. */
@@ -53,6 +58,15 @@ export class FakeDevice {
         setTimeout(resolve, 50);
       });
     }
+  }
+
+  /** The next message, whatever it is. */
+  async nextAny(): Promise<Message> {
+    while (!this.inbox.length) {
+      if (this.closed) throw new Error("closed while waiting");
+      await new Promise<void>((resolve) => this.waiters.push(resolve));
+    }
+    return this.inbox.shift()!;
   }
 
   close() {

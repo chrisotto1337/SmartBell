@@ -163,7 +163,7 @@ Ein Gerät hält eine WebSocket-Verbindung zu `/api/device/ws?id=<Geräte-ID>` o
 | Server → Gerät | `{"type":"wifi_add","ssid","password"}` / `{"type":"wifi_remove","ssid"}` | WLAN-Profile aus der App, vor der Config. Das Passwort reist nur über diese TLS-Verbindung; der Server hält es mit `TOKEN_KEY` verschlüsselt. |
 | Gerät → Server | `{"type":"wifi","profiles":[Namen],"active"}` | Die WLAN-Profile des Weckers (nur Namen, nie Passwörter), nach jeder Config und nach jeder Änderung. |
 | Gerät → Server | `{"type":"ring","alarmId","event"}` | `started`, `resumed`, `snoozed`, `dismissed`, `timeout`. Ein einmaliger Wecker wird nach dem Klingeln ausgeschaltet. |
-| Server → Gerät | `{"type":"unpaired"}` | Das Gerät vergisst seine Weckzeiten und fragt nach einem neuen Code. |
+| Server → Gerät | `{"type":"unpaired"}` | Das Gerät vergisst seine Weckzeiten und fragt mit einem neuen `hello` nach einem Code. Kommt beim Trennen, und einmal pro Verbindung an ein Gerät, das der Server nicht kennt, denn es war beim Trennen vielleicht offline. |
 | Server → Gerät | `{"type":"error","code":"auth"}` | Falsches Geheimnis, die Verbindung wird geschlossen. |
 
 Koppeln: Der Besitzer tippt den Code in die App. Zehn falsche Codes in 15 Minuten sperren weitere Versuche. Eltern können einen Wecker für ihr Kind koppeln.

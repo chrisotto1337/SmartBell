@@ -163,7 +163,7 @@ A device keeps one WebSocket open to `/api/device/ws?id=<device id>`. The server
 | server → device | `{"type":"wifi_add","ssid","password"}` / `{"type":"wifi_remove","ssid"}` | Wi-Fi profiles from the app, sent before the config. The password travels only over this TLS connection; the server keeps it encrypted with `TOKEN_KEY`. |
 | device → server | `{"type":"wifi","profiles":[names],"active"}` | The clock's Wi-Fi profiles (names only, never passwords), after each config and after every change. |
 | device → server | `{"type":"ring","alarmId","event"}` | `started`, `resumed`, `snoozed`, `dismissed`, `timeout`. A one-time alarm is switched off after it rang. |
-| server → device | `{"type":"unpaired"}` | The device forgets its alarms and asks for a new code. |
+| server → device | `{"type":"unpaired"}` | The device forgets its alarms and says `hello` again for a new code. Sent when it is unpaired, and once per connection to a device the server does not know, because it may have been offline when it was unpaired. |
 | server → device | `{"type":"error","code":"auth"}` | Wrong secret, the connection is closed. |
 
 Pairing: the owner types the code into the app. Ten wrong codes within 15 minutes block further tries. A parent can pair a clock for their kid.
