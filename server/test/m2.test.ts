@@ -190,9 +190,24 @@ describe("unpairing", () => {
     const { device, id } = await pairedDevice(papa);
     expect((await papa.delete(`/api/devices/${id}`)).status).toBe(200);
     await device.next("unpaired");
-    device.hello();
     expect((await device.next("pairing")).code).toMatch(/^\d{6}$/);
     expect((await papa.get("/api/devices")).body.devices).toHaveLength(0);
+  });
+
+  it("a clock that was offline while unpaired learns it on reconnect, and pairs with someone else", async () => {
+    const papa = await setupMaintainer();
+    const { client: kid } = await inviteAndJoin(papa, "Blitz");
+    const { device, id } = await pairedDevice(papa);
+    device.close();
+    expect((await papa.delete(`/api/devices/${id}`)).status).toBe(200);
+
+    // The clock still thinks it is paired and would ignore a code, so "unpaired" has to come first.
+    const again = await new FakeDevice().connect(device.id);
+    again.hello(device.secret);
+    expect((await again.nextAny()).type).toBe("unpaired");
+    const { code } = await again.next("pairing");
+    expect((await kid.post("/api/devices/pair", { code })).status).toBe(201);
+    expect((await again.next("config")).config.owner).toBe("Blitz");
   });
 
   it("removing a family member unpairs their clocks", async () => {

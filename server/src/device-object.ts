@@ -16,6 +16,8 @@ interface Attachment {
   secretHash?: string;
   firmware?: string | null;
   caps?: string | null;
+  /** The clock was told on this socket that it is not paired (any more). */
+  toldUnpaired?: boolean;
 }
 
 /**
@@ -82,6 +84,14 @@ export class DeviceConnection extends DurableObject<Bindings> {
         .run();
       ws.serializeAttachment({ ...att, state: "authed", secretHash } satisfies Attachment);
       await this.sendConfig(ws);
+      return;
+    }
+
+    // A clock that was offline while it was unpaired still believes it is paired and ignores
+    // the code. So tell it first; it forgets its config and says hello again for the code.
+    if (!att.toldUnpaired) {
+      ws.serializeAttachment({ ...att, toldUnpaired: true } satisfies Attachment);
+      ws.send(JSON.stringify({ type: "unpaired" }));
       return;
     }
 
@@ -226,7 +236,7 @@ export class DeviceConnection extends DurableObject<Bindings> {
         if (device && device.secret_hash === att.secretHash) {
           await this.sendConfig(ws);
         } else {
-          ws.serializeAttachment({ ...att, state: "new" } satisfies Attachment);
+          ws.serializeAttachment({ ...att, state: "new", toldUnpaired: true } satisfies Attachment);
           ws.send(JSON.stringify({ type: "unpaired" }));
         }
       } else if (att.state === "pairing" && device && device.secret_hash === att.secretHash) {

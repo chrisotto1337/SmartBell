@@ -329,6 +329,23 @@ TEST(core_unpair_forgets_alarms) {
     CHECK(strstr(fake_last_sent(), "\"type\":\"hello\"") != NULL);
 }
 
+/* Unpaired in the app while the clock was offline: the server says so after the next hello. */
+TEST(core_shows_code_after_unpaired_while_offline) {
+    fake_set_time(2026, 12, 7, MON, 6, 0, 0);
+    sb_core_init();
+    config_message("{\"id\":\"a1\",\"time\":\"07:00\",\"days\":127}");
+    sb_core_net_state(false);
+    sb_core_tick();
+    CHECK(sb_core_view()->mode == SB_MODE_CLOCK); /* offline it keeps its alarms */
+    sb_core_net_state(true);
+    sb_core_net_message("{\"type\":\"unpaired\"}");
+    CHECK(strstr(fake_last_sent(), "\"type\":\"hello\"") != NULL);
+    sb_core_net_message("{\"type\":\"pairing\",\"code\":\"482913\"}");
+    sb_core_tick();
+    CHECK(sb_core_view()->mode == SB_MODE_PAIRING);
+    CHECK_STR(sb_core_view()->code, "482913");
+}
+
 TEST(core_ignores_garbage_messages) {
     sb_core_init();
     sb_core_net_message("");
@@ -1563,6 +1580,7 @@ int main(void) {
     RUN(core_keeps_skin_offline_and_still_rings);
     RUN(core_once_alarm_switches_off_and_stays_off);
     RUN(core_unpair_forgets_alarms);
+    RUN(core_shows_code_after_unpaired_while_offline);
     RUN(core_ignores_garbage_messages);
     RUN(core_shows_dashes_without_time);
     RUN(app_draws_and_reacts);
