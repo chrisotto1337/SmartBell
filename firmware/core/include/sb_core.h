@@ -9,8 +9,9 @@
 #include "sb_hal.h"
 #include "sb_types.h"
 
+/* Raise this to publish an update: once it is on main, CI makes the release and clocks install it. */
 #ifndef SB_FIRMWARE_VERSION
-#define SB_FIRMWARE_VERSION "0.7.0"
+#define SB_FIRMWARE_VERSION "0.9.0"
 #endif
 
 /** Updates only start when the next alarm is at least this far away. */

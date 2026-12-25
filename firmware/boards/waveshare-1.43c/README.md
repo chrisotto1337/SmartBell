@@ -41,7 +41,7 @@ The server host is your Cloudflare Worker, for example `smartbell.<account>.work
 
 ## Updates over Wi-Fi
 
-1. Tag a commit on `main` with `firmware-vX.Y.Z` and push the tag. The tag is the version. CI builds `smartbell-waveshare-1.43c.bin` and attaches it to a GitHub release.
+1. Raise `SB_FIRMWARE_VERSION` in `firmware/core/include/sb_core.h` in a pull request. After the merge CI tests everything, builds both boards and publishes the release `firmware-vX.Y.Z` by itself. Merges without a new version do not reach the clocks.
 2. The server offers the newest release to every clock with an older version. The clock installs it only when nothing rings and the next alarm is at least an hour away.
 3. A new image has to run for a minute without crashing, otherwise the board goes back to the old one on the next start.
 

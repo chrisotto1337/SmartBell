@@ -41,7 +41,7 @@ Der Server ist dein Cloudflare Worker, zum Beispiel `smartbell.<account>.workers
 
 ## Updates über WLAN
 
-1. Einen Commit auf `main` mit `firmware-vX.Y.Z` taggen und den Tag pushen. Die CI baut `smartbell-waveshare-1.43c.bin` und hängt die Datei an ein GitHub-Release.
+1. In einem Pull Request `SB_FIRMWARE_VERSION` in `firmware/core/include/sb_core.h` erhöhen. Nach dem Merge testet die CI alles, baut beide Boards und veröffentlicht das Release `firmware-vX.Y.Z` selbst. Merges ohne neue Version erreichen die Wecker nicht.
 2. Der Server bietet jedem Wecker mit älterer Version das neueste Release an. Der Wecker installiert es nur, wenn nichts klingelt und der nächste Wecker mindestens eine Stunde entfernt ist.
 3. Ein neues Image muss eine Minute ohne Absturz laufen, sonst kehrt das Board beim nächsten Start zum alten zurück.
 

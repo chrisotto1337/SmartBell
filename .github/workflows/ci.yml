@@ -38,11 +38,48 @@ jobs:
       - name: Plugin signing self-test
         run: node plugins/tools/selftest.mjs
 
-  firmware:
-    name: Firmware (${{ matrix.board }})
+  # The firmware version is SB_FIRMWARE_VERSION in sb_core.h. On main, a version
+  # without a release yet gets one (job "release"). A tag firmware-vX.Y.Z does the same by hand.
+  version:
+    name: Firmware version
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      release: ${{ steps.version.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          release=false
+          version="0.0.0-dev.${GITHUB_SHA::7}"
+          source=$(sed -n 's/^#define SB_FIRMWARE_VERSION "\(.*\)"$/\1/p' firmware/core/include/sb_core.h)
+          if ! [[ "$source" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::SB_FIRMWARE_VERSION in sb_core.h is not X.Y.Z: '$source'"
+            exit 1
+          fi
+          if [[ "$GITHUB_REF" == refs/tags/firmware-v* ]]; then
+            release=true
+            version="${GITHUB_REF#refs/tags/firmware-v}"
+          elif [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            # A failing list must stop the job, not look like "no release yet".
+            tags=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 200 --json tagName --jq '.[].tagName')
+            if ! grep -qxF "firmware-v$source" <<< "$tags"; then
+              release=true
+              version="$source"
+            fi
+          fi
+          echo "version=$version, release=$release"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+
+  firmware:
+    name: Firmware (${{ matrix.board }})
+    needs: version
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
@@ -50,21 +87,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: ./firmware/third_party/fetch.sh
-      - name: Version
-        id: version
-        run: |
-          if [[ "$GITHUB_REF" == refs/tags/firmware-v* ]]; then
-            echo "version=${GITHUB_REF#refs/tags/firmware-v}" >> "$GITHUB_OUTPUT"
-          else
-            echo "version=0.0.0-dev.${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
-          fi
       - name: Build with ESP-IDF
         uses: espressif/esp-idf-ci-action@v1
         with:
           esp_idf_version: v5.4.2
           target: esp32s3
           path: firmware/boards/${{ matrix.board }}
-          command: idf.py -DSMARTBELL_VERSION=${{ steps.version.outputs.version }} build > build.log 2>&1 || (tail -60 build.log; exit 1)
+          command: idf.py -DSMARTBELL_VERSION=${{ needs.version.outputs.version }} build > build.log 2>&1 || (tail -60 build.log; exit 1)
       # Build errors as annotations, so they show up on the pull request.
       - name: Report build errors
         if: failure()
@@ -78,12 +107,32 @@ jobs:
         with:
           name: smartbell-${{ matrix.board }}
           path: smartbell-${{ matrix.board }}.bin
-      # A tag firmware-vX.Y.Z publishes a release; clocks find it and update themselves.
-      - name: Release
-        if: startsWith(github.ref, 'refs/tags/firmware-v')
-        uses: softprops/action-gh-release@v2
+
+  # Only after all tests pass and both boards are built. Clocks find the release and update themselves.
+  release:
+    name: Release firmware
+    needs: [version, check, firmware]
+    if: github.event_name == 'push' && needs.version.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
         with:
-          files: smartbell-${{ matrix.board }}.bin
+          pattern: smartbell-*
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: firmware-v${{ needs.version.outputs.version }}
+        run: |
+          ls -l smartbell-waveshare-1.43c.bin smartbell-waveshare-1.75c.bin
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" smartbell-*.bin --clobber
+          else
+            gh release create "$TAG" smartbell-*.bin --target "$GITHUB_SHA" --title "$TAG" --generate-notes
+          fi
 
   plugins:
     name: Plugin ${{ matrix.plugin }}
