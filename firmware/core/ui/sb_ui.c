@@ -124,6 +124,29 @@ static lv_obj_t *pill(lv_obj_t *parent, uint32_t bg, uint32_t fg, lv_event_cb_t 
     return b;
 }
 
+/* Fingers need 7 to 9 mm, and 1 mm is 10 to 13 px here. So the main action of a screen is the whole
+ * lower edge of the round display, CAP_H high, and everything else ends above CAP_TOP. */
+#define CAP_H 94
+#define CAP_TOP (466 - CAP_H)
+
+/* half: 0 = the whole edge, -1 = its left half, 1 = its right half. */
+static void cap_place(lv_obj_t *b, lv_obj_t *label, int half) {
+    lv_obj_set_size(b, half ? 231 : 466, CAP_H);
+    lv_obj_align(b, half < 0 ? LV_ALIGN_BOTTOM_LEFT : half > 0 ? LV_ALIGN_BOTTOM_RIGHT : LV_ALIGN_BOTTOM_MID, 0, 0);
+    lv_obj_align(label, LV_ALIGN_CENTER, half * -40, half ? -16 : -8); /* towards the middle, the corners are cut off */
+}
+
+static lv_obj_t *cap(lv_obj_t *parent, uint32_t bg, uint32_t fg, lv_event_cb_t cb, lv_obj_t **label) {
+    lv_obj_t *b = pill(parent, bg, fg, cb, label);
+    lv_obj_remove_style_all(b);
+    lv_obj_set_style_bg_color(b, lv_color_hex(bg), 0);
+    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+    lv_obj_set_style_opa(b, LV_OPA_70, LV_STATE_PRESSED);
+    lv_obj_set_style_text_font(*label, &sb_font_text, 0);
+    cap_place(b, *label, 0);
+    return b;
+}
+
 /* The ringing screen breathes between two warm tones. */
 static void breathe(void *obj, int32_t v) {
     lv_obj_set_style_bg_color(obj, lv_color_mix(U.breathe_to, U.breathe_from, (uint8_t)v), 0);
@@ -351,11 +374,12 @@ static void on_key(lv_event_t *e) {
 static lv_obj_t *wifi_list(lv_obj_t *parent, int32_t y, int32_t h) {
     lv_obj_t *l = lv_obj_create(parent);
     lv_obj_remove_style_all(l);
-    lv_obj_set_size(l, 320, h);
+    lv_obj_set_size(l, 344, h);
     lv_obj_align(l, LV_ALIGN_TOP_MID, 0, y);
     lv_obj_set_flex_flow(l, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(l, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_row(l, 8, 0);
+    lv_obj_set_style_pad_row(l, 10, 0);
+    lv_obj_set_style_pad_bottom(l, 10, 0);
     lv_obj_set_scroll_dir(l, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(l, LV_SCROLLBAR_MODE_OFF);
     return l;
@@ -365,8 +389,8 @@ static lv_obj_t *wifi_list(lv_obj_t *parent, int32_t y, int32_t h) {
 static lv_obj_t *wifi_row(lv_obj_t *list, lv_event_cb_t cb, int index, lv_obj_t **name, lv_obj_t **sub) {
     lv_obj_t *b = lv_button_create(list);
     lv_obj_remove_style_all(b);
-    lv_obj_set_size(b, 300, 58);
-    lv_obj_set_style_radius(b, 18, 0);
+    lv_obj_set_size(b, 330, 76);
+    lv_obj_set_style_radius(b, 22, 0);
     lv_obj_set_style_bg_color(b, lv_color_hex(C_RAISED), 0);
     lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
     lv_obj_set_style_border_color(b, lv_color_hex(C_DAWN), 0);
@@ -376,13 +400,13 @@ static lv_obj_t *wifi_row(lv_obj_t *list, lv_event_cb_t cb, int index, lv_obj_t 
     lv_obj_set_style_text_font(*name, &sb_font_text, 0);
     lv_obj_set_style_text_color(*name, lv_color_hex(C_PAPER), 0);
     lv_label_set_long_mode(*name, LV_LABEL_LONG_MODE_DOTS);
-    lv_obj_set_width(*name, 260);
-    lv_obj_align(*name, LV_ALIGN_TOP_LEFT, 20, sub ? 5 : 14);
+    lv_obj_set_width(*name, 290);
+    lv_obj_align(*name, LV_ALIGN_TOP_LEFT, 20, sub ? 12 : 22);
     if (sub) {
         *sub = lv_label_create(b);
         lv_obj_set_style_text_font(*sub, &sb_font_small, 0);
         lv_obj_set_style_text_color(*sub, lv_color_hex(C_MIST), 0);
-        lv_obj_align(*sub, LV_ALIGN_TOP_LEFT, 20, 32);
+        lv_obj_align(*sub, LV_ALIGN_TOP_LEFT, 20, 42);
     }
     return b;
 }
@@ -403,21 +427,26 @@ static void build_wifi_screens(lv_obj_t *scr) {
 
     /* Saved profiles */
     U.wl_panel = panel(U.wifi);
-    U.wl_list = wifi_list(U.wl_panel, 84, 236);
+    U.wl_list = wifi_list(U.wl_panel, 94, CAP_TOP - 94);
+    U.wl_empty = text(U.wl_list, &sb_font_small, C_MIST, LV_ALIGN_TOP_MID, 0);
+    wrap(U.wl_empty, 300);
+    lv_obj_set_style_pad_ver(U.wl_empty, 24, 0);
     for (int i = 0; i < SB_MAX_WIFI; i++) {
         U.wl_rows[i] = wifi_row(U.wl_list, on_wifi_row, i, &U.wl_names[i], &U.wl_states[i]);
     }
-    U.wl_empty = text(U.wl_panel, &sb_font_small, C_MIST, LV_ALIGN_TOP_MID, 150);
-    wrap(U.wl_empty, 300);
-    /* Add a network: type it here, or with a phone through the clock's hotspot. */
-    U.wl_add = pill(U.wl_panel, C_RAISED, C_PAPER, on_wifi_scan, &U.wl_add_label);
-    lv_obj_set_size(U.wl_add, 164, 50);
+    /* Add a network: type it here, or with a phone through the clock's hotspot. Last in the list. */
+    lv_obj_t *add = lv_obj_create(U.wl_list);
+    lv_obj_remove_style_all(add);
+    lv_obj_set_size(add, 340, 80);
+    lv_obj_set_scrollable(add, false);
+    U.wl_add = pill(add, C_RAISED, C_PAPER, on_wifi_scan, &U.wl_add_label);
+    lv_obj_set_size(U.wl_add, 165, 80);
     lv_obj_set_style_text_font(U.wl_add_label, &sb_font_small, 0);
-    lv_obj_align(U.wl_add, LV_ALIGN_TOP_MID, -88, 330);
-    U.wl_phone = pill(U.wl_panel, C_DAWN, C_NIGHT, on_wifi_phone, &U.wl_phone_label);
-    lv_obj_set_size(U.wl_phone, 164, 50);
+    lv_obj_align(U.wl_add, LV_ALIGN_LEFT_MID, 0, 0);
+    U.wl_phone = pill(add, C_DAWN, C_NIGHT, on_wifi_phone, &U.wl_phone_label);
+    lv_obj_set_size(U.wl_phone, 165, 80);
     lv_obj_set_style_text_font(U.wl_phone_label, &sb_font_small, 0);
-    lv_obj_align(U.wl_phone, LV_ALIGN_TOP_MID, 88, 330);
+    lv_obj_align(U.wl_phone, LV_ALIGN_RIGHT_MID, 0, 0);
 
     /* With a phone: a QR code to join the hotspot, the same as text below. */
     U.wh_panel = panel(U.wifi);
@@ -438,13 +467,13 @@ static void build_wifi_screens(lv_obj_t *scr) {
     U.wp_panel = panel(U.wifi);
     U.wp_state = text(U.wp_panel, &sb_font_small, C_MIST, LV_ALIGN_TOP_MID, 84);
     U.wp_use = pill(U.wp_panel, C_DAWN, C_NIGHT, on_wifi_use, &U.wp_use_label);
-    lv_obj_set_size(U.wp_use, 260, 58);
-    lv_obj_align(U.wp_use, LV_ALIGN_TOP_MID, 0, 150);
+    lv_obj_set_size(U.wp_use, 300, 84);
+    lv_obj_align(U.wp_use, LV_ALIGN_TOP_MID, 0, 126);
     U.wp_forget = pill(U.wp_panel, C_NIGHT, C_ROSE, on_wifi_forget, &U.wp_forget_label);
-    lv_obj_set_size(U.wp_forget, 260, 58);
+    lv_obj_set_size(U.wp_forget, 300, 84);
     lv_obj_set_style_border_width(U.wp_forget, 2, 0);
     lv_obj_set_style_border_color(U.wp_forget, lv_color_hex(C_ROSE), 0);
-    lv_obj_align(U.wp_forget, LV_ALIGN_TOP_MID, 0, 228);
+    lv_obj_align(U.wp_forget, LV_ALIGN_TOP_MID, 0, 226);
 
     /* Networks nearby */
     U.ws_panel = panel(U.wifi);
@@ -455,15 +484,15 @@ static void build_wifi_screens(lv_obj_t *scr) {
     lv_obj_set_style_arc_color(U.ws_spinner, lv_color_hex(C_SKY), LV_PART_INDICATOR);
     lv_obj_set_style_arc_width(U.ws_spinner, 5, LV_PART_MAIN);
     lv_obj_set_style_arc_width(U.ws_spinner, 5, LV_PART_INDICATOR);
-    U.ws_list = wifi_list(U.ws_panel, 84, 236);
+    U.ws_list = wifi_list(U.ws_panel, 94, CAP_TOP - 94);
+    U.ws_none = text(U.ws_list, &sb_font_small, C_MIST, LV_ALIGN_TOP_MID, 0);
+    lv_obj_set_style_pad_ver(U.ws_none, 24, 0);
     for (int i = 0; i < SB_MAX_NETS; i++) {
         U.ws_rows[i] = wifi_row(U.ws_list, on_wifi_net, i, &U.ws_names[i], &U.ws_open[i]);
     }
-    U.ws_none = text(U.ws_panel, &sb_font_small, C_MIST, LV_ALIGN_TOP_MID, 160);
-    U.ws_again = pill(U.ws_panel, C_RAISED, C_PAPER, on_wifi_scan, &U.ws_again_label);
-    lv_obj_set_size(U.ws_again, 220, 50);
+    U.ws_again = pill(U.ws_list, C_RAISED, C_PAPER, on_wifi_scan, &U.ws_again_label);
+    lv_obj_set_size(U.ws_again, 300, 80);
     lv_obj_set_style_text_font(U.ws_again_label, &sb_font_text, 0);
-    lv_obj_align(U.ws_again, LV_ALIGN_TOP_MID, 0, 330);
 
     /* Password with an on-screen keyboard */
     U.wk_panel = panel(U.wifi);
@@ -479,7 +508,7 @@ static void build_wifi_screens(lv_obj_t *scr) {
     lv_label_set_long_mode(U.wk_field, LV_LABEL_LONG_MODE_CLIP);
     lv_obj_align(U.wk_field, LV_ALIGN_TOP_MID, 0, 78);
     U.wk_keys = lv_buttonmatrix_create(U.wk_panel);
-    lv_obj_set_size(U.wk_keys, 404, 188);
+    lv_obj_set_size(U.wk_keys, 420, CAP_TOP - 152 - 6);
     lv_obj_align(U.wk_keys, LV_ALIGN_TOP_MID, 0, 152);
     lv_obj_set_style_bg_opa(U.wk_keys, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(U.wk_keys, 0, 0);
@@ -494,16 +523,12 @@ static void build_wifi_screens(lv_obj_t *scr) {
     lv_obj_set_style_text_font(U.wk_keys, &sb_font_text, LV_PART_ITEMS);
     keys_reset();
     lv_obj_add_event_cb(U.wk_keys, on_key, LV_EVENT_VALUE_CHANGED, NULL);
-    U.wk_join = pill(U.wk_panel, C_DAWN, C_NIGHT, on_wifi_join, &U.wk_join_label);
-    lv_obj_set_size(U.wk_join, 150, 48);
-    lv_obj_set_style_text_font(U.wk_join_label, &sb_font_text, 0);
-    lv_obj_align(U.wk_join, LV_ALIGN_TOP_MID, 81, 350);
+    U.wk_join = cap(U.wk_panel, C_DAWN, C_NIGHT, on_wifi_join, &U.wk_join_label);
+    cap_place(U.wk_join, U.wk_join_label, 1);
 
     U.wifi_note = text(U.wifi, &sb_font_small, C_ROSE, LV_ALIGN_TOP_MID, 126);
     wrap(U.wifi_note, 320);
-    U.wifi_back = pill(U.wifi, C_NIGHT, C_MIST, on_wifi_back, &U.wifi_back_label);
-    lv_obj_set_size(U.wifi_back, 150, 48);
-    lv_obj_set_style_text_font(U.wifi_back_label, &sb_font_small, 0);
+    U.wifi_back = cap(U.wifi, C_RAISED, C_PAPER, on_wifi_back, &U.wifi_back_label);
 }
 
 /* Push to talk: hold to speak, let go to send. */
@@ -582,13 +607,8 @@ static void layout_menu(bool ai) {
     }
 }
 
-static lv_obj_t *back_pill(lv_obj_t *parent, lv_event_cb_t cb, lv_obj_t **label) {
-    lv_obj_t *b = pill(parent, C_NIGHT, C_MIST, cb, label);
-    lv_obj_set_size(b, 160, 50);
-    lv_obj_set_style_bg_opa(b, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_text_font(*label, &sb_font_small, 0);
-    lv_obj_align(b, LV_ALIGN_BOTTOM_MID, 0, -30);
-    return b;
+static lv_obj_t *back_cap(lv_obj_t *parent, lv_event_cb_t cb, lv_obj_t **label) {
+    return cap(parent, C_RAISED, C_PAPER, cb, label);
 }
 
 static void on_bright_arc(lv_event_t *e) {
@@ -601,18 +621,20 @@ static void on_bright_step(lv_event_t *e) {
 static lv_obj_t *round_button(lv_obj_t *parent, const char *icon, int step) {
     lv_obj_t *b = lv_button_create(parent);
     lv_obj_remove_style_all(b);
-    lv_obj_set_size(b, 64, 64);
+    lv_obj_set_size(b, 90, 90);
     lv_obj_set_style_radius(b, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_color(b, lv_color_hex(C_RAISED), 0);
     lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
     lv_obj_set_style_transform_scale(b, 230, LV_STATE_PRESSED);
-    lv_obj_set_style_transform_pivot_x(b, 32, 0);
-    lv_obj_set_style_transform_pivot_y(b, 32, 0);
+    lv_obj_set_style_transform_pivot_x(b, 45, 0);
+    lv_obj_set_style_transform_pivot_y(b, 45, 0);
     lv_obj_add_event_cb(b, on_bright_step, LV_EVENT_CLICKED, (void *)(intptr_t)step);
     lv_obj_t *l = lv_label_create(b);
     lv_obj_set_style_text_font(l, &sb_font_icons, 0);
     lv_obj_set_style_text_color(l, lv_color_hex(C_PAPER), 0);
     lv_obj_set_style_transform_scale(l, 180, 0);
+    lv_obj_set_style_transform_pivot_x(l, LV_PCT(50), 0);
+    lv_obj_set_style_transform_pivot_y(l, LV_PCT(50), 0);
     lv_label_set_text(l, icon);
     lv_obj_center(l);
     return b;
@@ -676,17 +698,17 @@ static void build_menu(lv_obj_t *scr) {
     /* Apps */
     U.apps = layer(scr, C_NIGHT);
     U.apps_title = text(U.apps, &sb_font_title, C_PAPER, LV_ALIGN_TOP_MID, 40);
+    lv_obj_t *app_list = wifi_list(U.apps, 84, CAP_TOP - 84);
     for (int i = 0; i < SB_MAX_APPS; i++) {
-        U.launcher_btns[i] = pill(U.apps, C_RAISED, C_PAPER, on_launch, &U.launcher_labels[i]);
-        lv_obj_set_size(U.launcher_btns[i], 300, 54);
+        U.launcher_btns[i] = pill(app_list, C_RAISED, C_PAPER, on_launch, &U.launcher_labels[i]);
+        lv_obj_set_size(U.launcher_btns[i], 330, 80);
         lv_obj_set_style_text_font(U.launcher_labels[i], &sb_font_text, 0);
         lv_obj_remove_event_cb(U.launcher_btns[i], on_launch);
         lv_obj_add_event_cb(U.launcher_btns[i], on_launch, LV_EVENT_CLICKED, (void *)(intptr_t)i);
-        lv_obj_align(U.launcher_btns[i], LV_ALIGN_TOP_MID, 0, 100 + i * 64);
     }
     U.apps_empty = text(U.apps, &sb_font_text, C_MIST, LV_ALIGN_CENTER, -10);
     wrap(U.apps_empty, 300);
-    U.apps_back = back_pill(U.apps, on_menu_back, &U.apps_back_label);
+    U.apps_back = back_cap(U.apps, on_menu_back, &U.apps_back_label);
 
     /* Brightness: a ring to drag, minus and plus for small steps */
     U.bright = layer(scr, C_NIGHT);
@@ -694,10 +716,10 @@ static void build_menu(lv_obj_t *scr) {
     U.bright_arc = lv_arc_create(U.bright);
     lv_obj_set_size(U.bright_arc, 300, 300);
     lv_obj_center(U.bright_arc);
-    lv_arc_set_bg_angles(U.bright_arc, 135, 45);
+    lv_arc_set_bg_angles(U.bright_arc, 160, 20);
     lv_arc_set_range(U.bright_arc, SB_DAY_BRIGHTNESS_MIN, 100);
-    lv_obj_set_style_arc_width(U.bright_arc, 18, LV_PART_MAIN);
-    lv_obj_set_style_arc_width(U.bright_arc, 18, LV_PART_INDICATOR);
+    lv_obj_set_style_arc_width(U.bright_arc, 26, LV_PART_MAIN);
+    lv_obj_set_style_arc_width(U.bright_arc, 26, LV_PART_INDICATOR);
     lv_obj_set_style_arc_color(U.bright_arc, lv_color_hex(C_LINE), LV_PART_MAIN);
     lv_obj_set_style_arc_color(U.bright_arc, lv_color_hex(MENU[M_BRIGHTNESS].color), LV_PART_INDICATOR);
     lv_obj_set_style_bg_color(U.bright_arc, lv_color_hex(C_PAPER), LV_PART_KNOB);
@@ -708,14 +730,14 @@ static void build_menu(lv_obj_t *scr) {
     lv_obj_set_style_text_color(U.bright_icon, lv_color_hex(MENU[M_BRIGHTNESS].color), 0);
     lv_label_set_text(U.bright_icon, SB_ICON_BRIGHTNESS);
     lv_obj_align(U.bright_icon, LV_ALIGN_CENTER, 0, -54);
-    U.bright_value = text(U.bright, &sb_font_time_menu, C_PAPER, LV_ALIGN_CENTER, 6);
+    U.bright_value = text(U.bright, &sb_font_time_menu, C_PAPER, LV_ALIGN_CENTER, 2);
     U.bright_minus = round_button(U.bright, SB_ICON_MINUS, -10);
-    lv_obj_align(U.bright_minus, LV_ALIGN_CENTER, -64, 84);
+    lv_obj_align(U.bright_minus, LV_ALIGN_CENTER, -56, 88);
     U.bright_plus = round_button(U.bright, SB_ICON_PLUS, 10);
-    lv_obj_align(U.bright_plus, LV_ALIGN_CENTER, 64, 84);
-    U.bright_note = text(U.bright, &sb_font_small, C_MIST, LV_ALIGN_BOTTOM_MID, -84);
-    wrap(U.bright_note, 260);
-    U.bright_back = back_pill(U.bright, on_menu_back, &U.bright_back_label);
+    lv_obj_align(U.bright_plus, LV_ALIGN_CENTER, 56, 88);
+    U.bright_note = text(U.bright, &sb_font_small, C_MIST, LV_ALIGN_CENTER, -62);
+    wrap(U.bright_note, 220);
+    U.bright_back = back_cap(U.bright, on_menu_back, &U.bright_back_label);
 
     /* Info: a few lines, label left, value right */
     U.info = layer(scr, C_NIGHT);
@@ -725,21 +747,21 @@ static void build_menu(lv_obj_t *scr) {
         U.info_keys[i] = text(U.info, &sb_font_small, C_MIST, LV_ALIGN_TOP_RIGHT, 0);
         lv_obj_set_width(U.info_keys[i], 150);
         lv_obj_set_style_text_align(U.info_keys[i], LV_TEXT_ALIGN_RIGHT, 0);
-        lv_obj_align(U.info_keys[i], LV_ALIGN_TOP_RIGHT, -(LCD_HALF + 8), 104 + i * 42);
+        lv_obj_align(U.info_keys[i], LV_ALIGN_TOP_RIGHT, -(LCD_HALF + 8), 86 + i * 36);
         U.info_values[i] = text(U.info, &sb_font_text, C_PAPER, LV_ALIGN_TOP_LEFT, 0);
         lv_label_set_long_mode(U.info_values[i], LV_LABEL_LONG_MODE_DOTS);
         lv_obj_set_size(U.info_values[i], 200, 34); /* one line, long names end in dots */
         lv_obj_set_style_text_align(U.info_values[i], LV_TEXT_ALIGN_LEFT, 0);
-        lv_obj_align(U.info_values[i], LV_ALIGN_TOP_LEFT, LCD_HALF + 8, 100 + i * 42);
+        lv_obj_align(U.info_values[i], LV_ALIGN_TOP_LEFT, LCD_HALF + 8, 82 + i * 36);
     }
     /* One button for the whole update: its label says where it stands. */
     U.info_update = pill(U.info, C_RAISED, C_PAPER, on_update, &U.info_update_label);
-    lv_obj_set_size(U.info_update, 260, 46);
-    lv_obj_set_style_text_font(U.info_update_label, &sb_font_small, 0);
-    lv_obj_align(U.info_update, LV_ALIGN_TOP_MID, 0, 324);
-    U.info_back = back_pill(U.info, on_menu_back, &U.info_back_label);
+    lv_obj_set_size(U.info_update, 330, 84);
+    lv_obj_set_style_text_font(U.info_update_label, &sb_font_text, 0);
+    lv_obj_align(U.info_update, LV_ALIGN_TOP_MID, 0, 274);
+    U.info_back = back_cap(U.info, on_menu_back, &U.info_back_label);
 
-    /* Battery: level, measured time left, and the four power modes to choose from */
+    /* Battery: level, measured time left, and the four power modes as 2 x 2 tiles */
     U.batt_scr = layer(scr, C_NIGHT);
     U.bs_title = text(U.batt_scr, &sb_font_title, C_PAPER, LV_ALIGN_TOP_MID, 36);
     U.bs_level = text(U.batt_scr, &sb_font_text, C_PAPER, LV_ALIGN_TOP_MID, 82);
@@ -747,8 +769,8 @@ static void build_menu(lv_obj_t *scr) {
     for (int i = 0; i < SB_POWER_COUNT; i++) {
         lv_obj_t *b = lv_button_create(U.batt_scr);
         lv_obj_remove_style_all(b);
-        lv_obj_set_size(b, 300, 56);
-        lv_obj_align(b, LV_ALIGN_TOP_MID, 0, 144 + i * 60);
+        lv_obj_set_size(b, 182, 108);
+        lv_obj_align(b, LV_ALIGN_TOP_MID, i % 2 ? 96 : -96, 140 + i / 2 * 116);
         lv_obj_set_style_radius(b, 18, 0);
         lv_obj_set_style_bg_color(b, lv_color_hex(C_RAISED), 0);
         lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
@@ -756,17 +778,15 @@ static void build_menu(lv_obj_t *scr) {
         lv_obj_set_style_border_color(b, lv_color_hex(MENU[M_BATTERY].color), 0);
         lv_obj_add_event_cb(b, on_power_mode, LV_EVENT_CLICKED, (void *)(intptr_t)i);
         U.bs_names[i] = text(b, &sb_font_small, C_PAPER, LV_ALIGN_TOP_LEFT, 0);
-        lv_obj_align(U.bs_names[i], LV_ALIGN_TOP_LEFT, 18, 5);
+        lv_obj_align(U.bs_names[i], LV_ALIGN_TOP_LEFT, 18, 12);
         U.bs_descs[i] = text(b, &sb_font_small, C_MIST, LV_ALIGN_TOP_LEFT, 0);
         lv_obj_set_style_text_opa(U.bs_descs[i], LV_OPA_80, 0);
-        lv_obj_align(U.bs_descs[i], LV_ALIGN_TOP_LEFT, 18, 27);
-        lv_label_set_long_mode(U.bs_descs[i], LV_LABEL_LONG_MODE_DOTS);
-        lv_obj_set_size(U.bs_descs[i], 266, 24);
+        lv_obj_align(U.bs_descs[i], LV_ALIGN_TOP_LEFT, 18, 42);
+        wrap(U.bs_descs[i], 150);
         lv_obj_set_style_text_align(U.bs_descs[i], LV_TEXT_ALIGN_LEFT, 0);
         U.bs_rows[i] = b;
     }
-    U.bs_back = back_pill(U.batt_scr, on_menu_back, &U.bs_back_label);
-    lv_obj_align(U.bs_back, LV_ALIGN_BOTTOM_MID, 0, -14);
+    U.bs_back = back_cap(U.batt_scr, on_menu_back, &U.bs_back_label);
 }
 
 static void on_power_yes(lv_event_t *e) {
@@ -780,21 +800,18 @@ static void on_power_no(lv_event_t *e) {
 
 static void build_power_off(lv_obj_t *scr) {
     U.poweroff = layer(scr, C_NIGHT);
-    U.po_title = text(U.poweroff, &sb_font_title, C_PAPER, LV_ALIGN_TOP_MID, 92);
-    U.po_next = text(U.poweroff, &sb_font_text, C_DAWN, LV_ALIGN_TOP_MID, 150);
+    U.po_title = text(U.poweroff, &sb_font_title, C_PAPER, LV_ALIGN_TOP_MID, 90);
+    U.po_next = text(U.poweroff, &sb_font_text, C_DAWN, LV_ALIGN_TOP_MID, 134);
     wrap(U.po_next, 320);
-    U.po_warn = text(U.poweroff, &sb_font_small, C_MIST, LV_ALIGN_TOP_MID, 196);
+    U.po_warn = text(U.poweroff, &sb_font_small, C_MIST, LV_ALIGN_TOP_MID, 174);
     wrap(U.po_warn, 310);
     U.po_yes = pill(U.poweroff, C_NIGHT, C_ROSE, on_power_yes, &U.po_yes_label);
-    lv_obj_set_size(U.po_yes, 240, 58);
+    lv_obj_set_size(U.po_yes, 300, 86);
     lv_obj_set_style_border_width(U.po_yes, 2, 0);
     lv_obj_set_style_border_color(U.po_yes, lv_color_hex(C_ROSE), 0);
     lv_obj_set_style_text_font(U.po_yes_label, &sb_font_text, 0);
-    lv_obj_align(U.po_yes, LV_ALIGN_TOP_MID, 0, 276);
-    U.po_no = pill(U.poweroff, C_DAWN, C_NIGHT, on_power_no, &U.po_no_label);
-    lv_obj_set_size(U.po_no, 200, 52);
-    lv_obj_set_style_text_font(U.po_no_label, &sb_font_text, 0);
-    lv_obj_align(U.po_no, LV_ALIGN_TOP_MID, 0, 346);
+    lv_obj_align(U.po_yes, LV_ALIGN_TOP_MID, 0, 272);
+    U.po_no = cap(U.poweroff, C_DAWN, C_NIGHT, on_power_no, &U.po_no_label);
 }
 
 static void build_app_screens(lv_obj_t *scr) {
@@ -815,9 +832,10 @@ static void build_app_screens(lv_obj_t *scr) {
     lv_obj_set_style_radius(U.app_error, 18, 0);
     lv_obj_t *close_label;
     U.app_close = pill(U.app, C_RAISED, C_PAPER, on_back, &close_label);
-    lv_obj_set_size(U.app_close, 52, 52);
+    lv_obj_set_size(U.app_close, 68, 68);
+    lv_obj_set_ext_click_area(U.app_close, 14);
     lv_label_set_text(close_label, "\xC3\x97"); /* × */
-    lv_obj_align(U.app_close, LV_ALIGN_TOP_MID, 0, 14);
+    lv_obj_align(U.app_close, LV_ALIGN_TOP_MID, 0, 6);
     lv_obj_set_style_bg_opa(U.app_close, LV_OPA_70, 0);
 
     U.talk = layer(scr, C_NIGHT);
@@ -848,12 +866,9 @@ static void build_app_screens(lv_obj_t *scr) {
     lv_obj_set_height(U.talk_heard, 26);
     U.talk_text = text(U.talk, &sb_font_small, C_PAPER, LV_ALIGN_TOP_MID, 274);
     wrap(U.talk_text, 380);
-    lv_obj_set_height(U.talk_text, 110);
+    lv_obj_set_height(U.talk_text, CAP_TOP - 274 - 6);
     lv_obj_set_scrollable(U.talk_text, true); /* long answers scroll */
-    U.talk_back = pill(U.talk, C_NIGHT, C_MIST, on_back, &U.talk_back_label);
-    lv_obj_set_size(U.talk_back, 160, 46);
-    lv_obj_set_style_text_font(U.talk_back_label, &sb_font_small, 0);
-    lv_obj_align(U.talk_back, LV_ALIGN_BOTTOM_MID, 0, -30);
+    U.talk_back = back_cap(U.talk, on_back, &U.talk_back_label);
 
     build_wifi_screens(scr);
     build_power_off(scr);
@@ -878,9 +893,9 @@ void sb_ui_init(void) {
     lv_obj_set_style_arc_width(spinner, 6, LV_PART_INDICATOR);
     U.connecting_label = text(U.connecting, &sb_font_text, C_MIST, LV_ALIGN_CENTER, 50);
     U.connecting_wifi = pill(U.connecting, C_RAISED, C_PAPER, on_wifi_open, &U.connecting_wifi_label);
-    lv_obj_set_size(U.connecting_wifi, 160, 52);
-    lv_obj_set_style_text_font(U.connecting_wifi_label, &sb_font_small, 0);
-    lv_obj_align(U.connecting_wifi, LV_ALIGN_BOTTOM_MID, 0, -48);
+    lv_obj_set_size(U.connecting_wifi, 240, 84);
+    lv_obj_set_style_text_font(U.connecting_wifi_label, &sb_font_text, 0);
+    lv_obj_align(U.connecting_wifi, LV_ALIGN_BOTTOM_MID, 0, -36);
 
     /* Pairing */
     U.pairing = layer(scr, C_NIGHT);
@@ -977,13 +992,14 @@ void sb_ui_init(void) {
     wrap(U.ring_title, 320);
     U.ring_time = text(U.ringing, &sb_font_time, C_INK, LV_ALIGN_CENTER, -50);
     U.snooze_btn = pill(U.ringing, C_NIGHT, C_PAPER, on_snooze, &U.snooze_label);
-    lv_obj_align(U.snooze_btn, LV_ALIGN_CENTER, 0, 70);
+    lv_obj_set_size(U.snooze_btn, 320, 90);
+    lv_obj_align(U.snooze_btn, LV_ALIGN_CENTER, 0, 62);
     U.stop_btn = pill(U.ringing, C_DAWN, C_INK, on_stop, &U.stop_label);
-    lv_obj_set_size(U.stop_btn, 180, 64);
+    lv_obj_set_size(U.stop_btn, 240, 80);
     lv_obj_set_style_border_width(U.stop_btn, 3, 0);
     lv_obj_set_style_border_color(U.stop_btn, lv_color_hex(C_INK), 0);
     lv_obj_set_style_bg_opa(U.stop_btn, LV_OPA_TRANSP, 0);
-    lv_obj_align(U.stop_btn, LV_ALIGN_CENTER, 0, 158);
+    lv_obj_align(U.stop_btn, LV_ALIGN_CENTER, 0, 157);
 
     lv_anim_t a;
     lv_anim_init(&a);
@@ -998,6 +1014,9 @@ void sb_ui_init(void) {
     lv_obj_set_clickable(U.clock, true);
     lv_obj_add_event_cb(U.clock, on_clock_tap, LV_EVENT_CLICKED, NULL);
     build_app_screens(scr);
+
+    /* A finger always wobbles a little; only a real swipe scrolls a list, the rest is a tap. */
+    for (lv_indev_t *i = lv_indev_get_next(NULL); i; i = lv_indev_get_next(i)) lv_indev_set_scroll_limit(i, 24);
 }
 
 static void set_text(lv_obj_t *label, const char *now, const char *before, bool force) {
@@ -1200,10 +1219,14 @@ static void render_wifi(const sb_view_t *v, const sb_view_t *o, bool f) {
                             : w == SB_WIFI_PHONE ? sb_text(v->locale, SB_TXT_WIFI_WITH_PHONE)
                                                  : v->wifi_name;
         lv_label_set_text(U.wifi_title, title);
-        /* Back sits at the bottom, or left of "Connect" under the keyboard. */
-        lv_obj_align(U.wifi_back, LV_ALIGN_TOP_MID, w == SB_WIFI_PASSWORD ? -81 : 0, w == SB_WIFI_PASSWORD ? 350 : 392);
+        /* The round edge leaves less room at the top; one profile has space to sit lower. */
+        lv_obj_set_width(U.wifi_title, w == SB_WIFI_PROFILE ? 290 : 244);
+        lv_obj_align(U.wifi_title, LV_ALIGN_TOP_MID, 0, w == SB_WIFI_PROFILE ? 50 : 34);
+        /* Back is the lower edge, under the keyboard its left half next to "Connect". */
+        cap_place(U.wifi_back, U.wifi_back_label, w == SB_WIFI_PASSWORD ? -1 : 0);
         lv_obj_set_style_text_color(U.wifi_note, lv_color_hex(w == SB_WIFI_PASSWORD ? C_ROSE : C_DAWN), 0);
-        lv_obj_align(U.wifi_note, LV_ALIGN_TOP_MID, 0, w == SB_WIFI_PASSWORD ? 128 : 300);
+        lv_obj_align(U.wifi_note, LV_ALIGN_TOP_MID, 0,
+                     w == SB_WIFI_PASSWORD ? 128 : w == SB_WIFI_PROFILE ? 320 : 68);
         if (w == SB_WIFI_PASSWORD) {
             U.password[0] = '\0';
             keys_reset();
@@ -1251,7 +1274,8 @@ static void render_brightness(const sb_view_t *v, const sb_view_t *o, bool f) {
         lv_snprintf(value, sizeof(value), "%d%%", v->day_brightness);
         lv_label_set_text(U.bright_value, value);
     }
-    lv_obj_set_hidden(U.bright_note, !v->night);
+    lv_obj_set_hidden(U.bright_note, !v->night); /* takes the place of the sun */
+    lv_obj_set_hidden(U.bright_icon, v->night);
 }
 
 static void render_battery(const sb_view_t *v, bool f) {
