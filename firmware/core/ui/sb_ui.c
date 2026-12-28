@@ -1053,6 +1053,7 @@ static lv_obj_t *dot(lv_obj_t *parent, int32_t x, int32_t y, int32_t size, lv_co
     lv_obj_set_style_radius(d, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_color(d, color, 0);
     lv_obj_set_style_bg_opa(d, opa, 0);
+    lv_obj_set_clickable(d, false); /* the tap belongs to the clock below, it opens the menu */
     lv_obj_align(d, LV_ALIGN_CENTER, x, y);
     return d;
 }
