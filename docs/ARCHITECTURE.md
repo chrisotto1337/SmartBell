@@ -125,7 +125,7 @@ Plugins are not sandboxed, so they are guarded:
 Details and how to release: `plugins/README.md`.
 
 ### Core firmware updates
-Rare and maintainer-only. Over the air with two partitions: if a new image fails its self-test, the device rolls back automatically.
+Rare and maintainer-only. Over the air with two partitions: if a new image fails its self-test, the device rolls back automatically. Clocks load the image through the server (`/api/device/firmware/…`), because GitHub's redirect address is too long for their HTTP client.
 
 ## 7. Devices: capabilities and connection
 

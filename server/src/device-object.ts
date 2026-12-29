@@ -12,6 +12,8 @@ import { applyReport, parseReport, takeWifiMessages } from "./wifi";
 /** What we remember about each socket, survives hibernation. */
 interface Attachment {
   deviceId: string;
+  /** This server as the clock reaches it, for the firmware address. */
+  origin?: string;
   state: "new" | "pairing" | "authed";
   secretHash?: string;
   firmware?: string | null;
@@ -37,7 +39,7 @@ export class DeviceConnection extends DurableObject<Bindings> {
       return new Response("expected websocket", { status: 426 });
     }
     const pair = new WebSocketPair();
-    const attachment: Attachment = { deviceId, state: "new" };
+    const attachment: Attachment = { deviceId, origin: new URL(request.url).origin, state: "new" };
     this.ctx.acceptWebSocket(pair[1]);
     pair[1].serializeAttachment(attachment);
     return new Response(null, { status: 101, webSocket: pair[0] });
@@ -194,7 +196,7 @@ export class DeviceConnection extends DurableObject<Bindings> {
   private async updateCheck(ws: WebSocket, att: Attachment) {
     const device = await getDevice(this.env.DB, att.deviceId);
     if (!device) return;
-    const firmware = await firmwareFor(this.env.FIRMWARE_REPO, device.capabilities, device.firmware, true);
+    const firmware = await firmwareFor(att.origin, this.env.FIRMWARE_REPO, device.capabilities, device.firmware, true);
     ws.send(JSON.stringify({ type: "update", firmware }));
   }
 
@@ -205,13 +207,13 @@ export class DeviceConnection extends DurableObject<Bindings> {
   }
 
   private async sendConfig(ws: WebSocket) {
-    const { deviceId } = ws.deserializeAttachment() as Attachment;
+    const { deviceId, origin } = ws.deserializeAttachment() as Attachment;
     const device = await getDevice(this.env.DB, deviceId);
     if (!device) return;
     // Wi-Fi changes first: the clock reports its list after the config, so that list includes them.
     for (const m of await takeWifiMessages(this.env, deviceId)) ws.send(JSON.stringify(m));
     const config: Record<string, unknown> = await deviceConfig(this.env.DB, device, aiConfigured(this.env));
-    const firmware = await firmwareFor(this.env.FIRMWARE_REPO, device.capabilities, device.firmware);
+    const firmware = await firmwareFor(origin, this.env.FIRMWARE_REPO, device.capabilities, device.firmware);
     if (firmware) config.firmware = firmware;
     ws.send(JSON.stringify({ type: "config", config }));
     // App code travels separately, one message per app, after the list in the config.

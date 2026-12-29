@@ -1,7 +1,11 @@
 /**
  * Firmware updates come from GitHub releases tagged firmware-vX.Y.Z, built by
- * CI. The server only points clocks to the right file; the clock decides when
- * it is safe to update (never close to an alarm).
+ * CI. The server points clocks to the right file; the clock decides when it is
+ * safe to update (never close to an alarm).
+ *
+ * Clocks load the file through this server, not from GitHub: GitHub redirects to
+ * an address of about 900 characters, and the clock's HTTP client (512 byte
+ * buffer) gives up on it.
  */
 
 /** Board id (capabilities.board) to release asset name. */
@@ -74,13 +78,31 @@ async function releases(repo: string, fresh = false): Promise<Release[]> {
   }
 }
 
+/** The release file, for a clock. Only our own assets, so this is no open proxy. */
+export async function firmwareFile(repo: string | undefined, version: string, asset: string): Promise<Response | null> {
+  if (!repo || !parse(version) || !Object.values(ASSETS).includes(asset)) return null;
+  const res = await fetcher(`https://github.com/${repo}/releases/download/firmware-v${version}/${asset}`, {
+    headers: { "user-agent": "smartbell-server" },
+  });
+  if (!res.ok) {
+    await res.body?.cancel();
+    return null;
+  }
+  const headers = new Headers({ "content-type": "application/octet-stream" });
+  const length = res.headers.get("content-length");
+  if (length) headers.set("content-length", length);
+  return new Response(res.body, { headers });
+}
+
+/** `origin` is this server as the clock reaches it, e.g. https://smartbell.example. */
 export async function firmwareFor(
+  origin: string | undefined,
   repo: string | undefined,
   capabilities: string | null,
   current: string | null,
   fresh = false,
 ): Promise<{ version: string; url: string } | null> {
-  if (!repo) return null;
+  if (!repo || !origin) return null;
   let board: string | undefined;
   try {
     board = (JSON.parse(capabilities ?? "{}") as { board?: string }).board;
@@ -88,5 +110,6 @@ export async function firmwareFor(
     return null;
   }
   if (!board || !ASSETS[board]) return null;
-  return pickFirmware(await releases(repo, fresh), board, current);
+  const found = pickFirmware(await releases(repo, fresh), board, current);
+  return found && { version: found.version, url: `${origin}/api/device/firmware/${found.version}/${ASSETS[board]}` };
 }

@@ -125,7 +125,7 @@ Plugins laufen nicht abgeschottet, deshalb sind sie abgesichert:
 Details und Veröffentlichen: `plugins/README.de.md`.
 
 ### Updates der Kern-Firmware
-Selten und nur durch den Maintainer. Über WLAN mit zwei Partitionen: Besteht ein neues Image seinen Selbsttest nicht, springt das Gerät von selbst auf die alte Version zurück.
+Selten und nur durch den Maintainer. Über WLAN mit zwei Partitionen: Besteht ein neues Image seinen Selbsttest nicht, springt das Gerät von selbst auf die alte Version zurück. Die Wecker laden das Image über den Server (`/api/device/firmware/…`), weil die Weiterleitungsadresse von GitHub zu lang für ihren HTTP-Client ist.
 
 ## 7. Geräte: Fähigkeiten und Verbindung
 
