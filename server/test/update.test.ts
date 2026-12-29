@@ -1,5 +1,6 @@
+import { SELF } from "cloudflare:test";
 import { afterEach, describe, expect, it } from "vitest";
-import { setupMaintainer } from "./client";
+import { ORIGIN, setupMaintainer } from "./client";
 import { FakeDevice } from "./device";
 import { setFirmwareFetch } from "../src/firmware";
 
@@ -41,7 +42,7 @@ describe("update check from the clock", () => {
     device.send({ type: "update_check" });
     expect(await device.next("update")).toEqual({
       type: "update",
-      firmware: { version: "0.8.0", url: "https://github.com/x/firmware-v0.8.0.bin" },
+      firmware: { version: "0.8.0", url: `${ORIGIN}/api/device/firmware/0.8.0/smartbell-waveshare-1.75c.bin` },
     });
   });
 
@@ -59,5 +60,47 @@ describe("update check from the clock", () => {
     await device.next("pairing");
     device.send({ type: "update_check" });
     await expect(device.next("update", 300)).rejects.toThrow();
+  });
+});
+
+/** The HTTP client on the clock sends requests from a 512 byte buffer, so a long address never leaves it. */
+describe("firmware download for clocks", () => {
+  afterEach(() => setFirmwareFetch(null));
+
+  it("offers a short address on this server that delivers the release file", async () => {
+    setFirmwareFetch(releases(["firmware-v0.8.0"]).f);
+    const device = await pairedDevice();
+    device.send({ type: "update_check" });
+    const { firmware } = await device.next("update");
+    expect(firmware.url.length).toBeLessThan(200); /* firmware_url in sb_config.h */
+
+    const asked: string[] = [];
+    setFirmwareFetch((async (url: string) => {
+      asked.push(url);
+      return new Response("firmware bytes", { headers: { "content-length": "14" } });
+    }) as unknown as typeof fetch);
+    const res = await SELF.fetch(firmware.url);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-length")).toBe("14");
+    expect(await res.text()).toBe("firmware bytes");
+    expect(asked[0]).toMatch(/^https:\/\/github\.com\/.+\/releases\/download\/firmware-v0\.8\.0\/smartbell-waveshare-1\.75c\.bin$/);
+  });
+
+  it("delivers nothing but firmware releases", async () => {
+    let calls = 0;
+    setFirmwareFetch((async () => {
+      calls++;
+      return new Response("x");
+    }) as unknown as typeof fetch);
+    for (const path of ["0.8.0/other.bin", "main/smartbell-waveshare-1.75c.bin", "0.8.0%2F..%2Fx/smartbell-waveshare-1.75c.bin"]) {
+      expect((await SELF.fetch(`${ORIGIN}/api/device/firmware/${path}`)).status).toBe(404);
+    }
+    expect(calls).toBe(0);
+  });
+
+  it("answers 404 when GitHub does not have the file", async () => {
+    setFirmwareFetch((async () => new Response("no", { status: 404 })) as unknown as typeof fetch);
+    const res = await SELF.fetch(`${ORIGIN}/api/device/firmware/0.8.0/smartbell-waveshare-1.75c.bin`);
+    expect(res.status).toBe(404);
   });
 });

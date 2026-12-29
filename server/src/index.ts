@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { UUID } from "./devices";
 import type { AppEnv } from "./env";
+import { firmwareFile } from "./firmware";
 import { admin } from "./routes/admin";
 import { auth } from "./routes/auth";
 import { devices } from "./routes/devices";
@@ -36,6 +37,12 @@ api.get("/device/ws", async (c) => {
 
 /** A clock asks Claude by voice; it proves itself with its secret, not a session. */
 api.post("/device/voice", deviceVoice);
+
+/** Firmware for clocks. Public like the GitHub release it comes from. */
+api.get("/device/firmware/:version/:file", async (c) => {
+  const file = await firmwareFile(c.env.FIRMWARE_REPO, c.req.param("version"), c.req.param("file"));
+  return file ?? c.json({ error: "not_found" }, 404);
+});
 
 api.use("*", sameOriginWrites);
 api.use("*", async (c, next) => {
