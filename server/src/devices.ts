@@ -5,6 +5,7 @@ import { deviceSkin } from "./skins";
 import { now } from "./util";
 import { devicePlugins, supportsPlugins } from "./plugins";
 import { getProfile } from "./ai";
+import { timeZoneRule } from "../../sdk/timezones.js";
 
 export interface DeviceRow {
   id: string;
@@ -28,6 +29,7 @@ export interface DeviceRow {
   plugin_status_at: number | null;
   wifi: string | null;
   wifi_at: number | null;
+  time_zone: string | null;
 }
 
 export interface AlarmRow {
@@ -66,6 +68,7 @@ export async function deviceConfig(db: D1Database, device: DeviceRow, aiReady = 
   const alarms = await listAlarms(db, device.id);
   const skin = owner ? await deviceSkin(db, device.skin_id, owner, device.capabilities) : undefined;
   const apps = owner ? await deviceApps(db, device.id, owner) : [];
+  const timeZone = timeZoneRule(device.time_zone);
   return {
     owner: owner?.nickname ?? "",
     locale: owner?.locale === "en" ? "en" : "de",
@@ -81,6 +84,7 @@ export async function deviceConfig(db: D1Database, device: DeviceRow, aiReady = 
     })),
     ...(skin ? { skin } : {}),
     night: nightJson(device),
+    ...(timeZone ? { timeZone } : {}),
     ai: { enabled: aiReady && (await getProfile(db, device.member_id)).enabled === 1 },
     apps: apps.map((a) => ({ id: a.id, name: a.name, version: a.version })),
     plugins: (await devicePlugins(db, device.id))

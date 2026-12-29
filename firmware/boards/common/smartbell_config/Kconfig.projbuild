@@ -29,5 +29,7 @@ config SMARTBELL_SERVER
 config SMARTBELL_TZ
     string "Time zone (POSIX TZ string)"
     default "CET-1CEST,M3.5.0,M10.5.0/3"
+    help
+        Used until someone chooses a time zone for this clock in the app.
 
 endmenu

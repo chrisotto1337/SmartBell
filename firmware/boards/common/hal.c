@@ -1,4 +1,5 @@
 /* The core's hardware abstraction (sb_hal.h) for this board. */
+#include <stdlib.h>
 #include <string.h>
 #include <sys/time.h>
 #include <time.h>
@@ -32,6 +33,11 @@ bool sb_hal_local_time(sb_time_t *out) {
     *out = (sb_time_t){tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_wday == 0 ? 7 : tm.tm_wday,
                        tm.tm_hour,        tm.tm_min,     tm.tm_sec};
     return true;
+}
+
+void sb_hal_time_zone(const char *rule) {
+    setenv("TZ", rule[0] ? rule : CONFIG_SMARTBELL_TZ, 1);
+    tzset();
 }
 
 void sb_hal_random(uint8_t *buf, size_t len) {
@@ -87,7 +93,7 @@ sb_locale_t sb_hal_default_locale(void) {
 const char *sb_hal_capabilities_json(void) {
     return "{\"board\":\"" BOARD_NAME "\",\"arch\":\"xtensa\",\"display\":{\"shape\":\"round\",\"width\":466,"
            "\"height\":466},\"touch\":true,\"audioOut\":true,\"mic\":true,\"imu\":false,\"rtc\":false,"
-           "\"battery\":true,\"psramMB\":8,\"plugins\":true}";
+           "\"battery\":true,\"psramMB\":8,\"plugins\":true,\"timeZone\":true}";
 }
 
 void sb_hal_display_brightness(int percent) {

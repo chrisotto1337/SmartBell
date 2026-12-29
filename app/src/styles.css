@@ -1077,6 +1077,7 @@ input[type="range"] {
   margin-bottom: 0.5rem;
 }
 
+.field select,
 .music select {
   font: inherit;
   padding: 0.75rem 1rem;

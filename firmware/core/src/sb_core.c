@@ -121,6 +121,12 @@ static void load_identity(void) {
 
 /* ---- Config */
 
+static void use_time_zone(void) {
+    sb_hal_time_zone(S.config.time_zone);
+    /* The same local time can come twice when the clock goes back: alarms may ring again. */
+    memset(S.ringer.fired, 0, sizeof(S.ringer.fired));
+}
+
 static void save_config(void) {
     static char json[CONFIG_JSON_MAX];
     if (sb_config_to_json(&S.config, json, sizeof(json))) {
@@ -148,7 +154,7 @@ static void load_config(void) {
 /* ---- Messages to the server */
 
 static void send_hello(void) {
-    char msg[512];
+    char msg[640];
     snprintf(msg, sizeof(msg),
              "{\"type\":\"hello\",\"deviceId\":\"%s\",\"secret\":\"%s\",\"fw\":\"%s\",\"configVersion\":%lld,"
              "\"caps\":%s}",
@@ -306,7 +312,9 @@ static void apply_config(const cJSON *config) {
         if (S.ui != UI_CLOCK && next.app_count != S.config.app_count) sb_core_close_app();
         if (S.ui == UI_TALK && !next.ai_enabled) sb_core_close_app();
         if (S.ui == UI_PLUGIN) sb_core_close_app();
+        const bool zone_changed = strcmp(S.config.time_zone, next.time_zone) != 0;
         S.config = next;
+        if (zone_changed) use_time_zone();
         sb_plugins_config(S.config.plugins, S.config.plugin_count, false);
         S.pairing_code[0] = '\0';
         save_config();
@@ -321,6 +329,7 @@ static void unpair(void) {
     sb_core_close_app();
     sb_hal_storage_erase(KEY_CONFIG);
     load_config();
+    use_time_zone();
     sb_plugins_config(S.config.plugins, S.config.plugin_count, false);
     send_hello(); /* asks for a new pairing code */
 }
@@ -559,6 +568,7 @@ void sb_core_init(void) {
     sb_plugins_set_drawer(draw);
     load_identity();
     load_config();
+    use_time_zone();
     char stored[8];
     if (sb_hal_storage_read(KEY_BRIGHTNESS, stored, sizeof(stored))) {
         const int b = atoi(stored);

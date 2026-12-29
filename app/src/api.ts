@@ -50,6 +50,7 @@ export interface Device {
   skin: { id: string; name: string } | null;
   apps: { id: string; name: string }[];
   night: Night;
+  timeZone: { name: string; supported: boolean };
   battery: { percent: number; charging: boolean; at: number } | null;
   wifi: WifiState;
   plugins: {
@@ -284,6 +285,7 @@ export const api = {
   syncPlugins: () =>
     call<{ results: { name: string; version?: string; result: string }[] }>("POST", "/admin/plugins/sync"),
   withdrawPlugin: (name: string) => call("DELETE", `/admin/plugins/${encodeURIComponent(name)}`),
+  setTimeZone: (id: string, timeZone: string) => call("PATCH", `/devices/${id}`, { timeZone }),
   setNight: (id: string, night: Night) => call("PATCH", `/devices/${id}`, { night }),
   addWifi: (id: string, ssid: string, password: string) => call("POST", `/devices/${id}/wifi`, { ssid, password }),
   removeWifi: (id: string, ssid: string) => call("DELETE", `/devices/${id}/wifi?ssid=${encodeURIComponent(ssid)}`),

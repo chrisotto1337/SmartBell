@@ -19,6 +19,7 @@ import { DAY, newId, now } from "../util";
 import { deviceApps, getApp, MAX_APPS_PER_DEVICE, runnable } from "../apps";
 import { getSkin, nameFor, visibleTo } from "../skins";
 import { readJson } from "./json";
+import { canonicalTimeZone, DEFAULT_TIME_ZONE } from "../../../sdk/timezones.js";
 import { getAccount, spotifyConfigured, URI, type AlarmMusic } from "../spotify";
 import { devicePlugins, MAX_PLUGINS_PER_DEVICE, supportsPlugins, type PluginRow } from "../plugins";
 import { canEncrypt, encrypt } from "../crypto";
@@ -59,18 +60,21 @@ function alarmJson(a: AlarmRow, music?: AlarmMusic) {
 
 async function deviceJson(c: Context<AppEnv>, d: DeviceRow, owner: MemberRow) {
   const skin = d.skin_id ? await getSkin(c.env.DB, d.skin_id) : null;
+  const capabilities = d.capabilities ? JSON.parse(d.capabilities) : null;
   return {
     id: d.id,
     name: d.name,
     owner: { id: owner.id, nickname: owner.nickname },
     firmware: d.firmware,
-    capabilities: d.capabilities ? JSON.parse(d.capabilities) : null,
+    capabilities,
     pairedAt: d.paired_at,
     lastSeenAt: d.last_seen_at,
     online: await isOnline(c.env, d.id),
     skin: skin && visibleTo(skin, owner) ? { id: skin.id, name: nameFor(skin, owner) } : null,
     apps: (await deviceApps(c.env.DB, d.id, owner)).map((a) => ({ id: a.id, name: a.name })),
     night: nightJson(d),
+    // Older firmware ignores the time zone and stays on German time.
+    timeZone: { name: d.time_zone ?? DEFAULT_TIME_ZONE, supported: capabilities?.timeZone === true },
     plugins: {
       supported: supportsPlugins(d.capabilities, "xtensa"),
       installed: (await devicePlugins(c.env.DB, d.id)).map((p) => ({
@@ -197,12 +201,14 @@ devices.get("/:id", async (c) => {
 devices.patch("/:id", async (c) => {
   const found = await loadDevice(c, c.req.param("id"));
   if (!found) return c.json({ error: "not_found" }, 404);
-  const body = await readJson<{ name?: unknown; skinId?: unknown; night?: unknown }>(c);
-  if (!body || (body.name === undefined && body.skinId === undefined && body.night === undefined)) {
+  const body = await readJson<{ name?: unknown; skinId?: unknown; night?: unknown; timeZone?: unknown }>(c);
+  if (!body || [body.name, body.skinId, body.night, body.timeZone].every((v) => v === undefined)) {
     return c.json({ error: "invalid_input" }, 400);
   }
   const night = body.night === undefined ? undefined : parseNight(body.night);
   if (night === null) return c.json({ error: "invalid_input" }, 400);
+  const timeZone = body.timeZone === undefined ? undefined : canonicalTimeZone(body.timeZone);
+  if (timeZone === null) return c.json({ error: "invalid_input" }, 400);
   if (body.name !== undefined) {
     if (!isValidName(body.name)) return c.json({ error: "invalid_input" }, 400);
     await c.env.DB.prepare("UPDATE devices SET name = ? WHERE id = ?").bind(body.name.trim(), found.device.id).run();
@@ -223,6 +229,10 @@ devices.patch("/:id", async (c) => {
     )
       .bind(night.enabled ? 1 : 0, night.from, night.to, night.brightness, found.device.id)
       .run();
+    await configChanged(c.env, found.device.id);
+  }
+  if (timeZone) {
+    await c.env.DB.prepare("UPDATE devices SET time_zone = ? WHERE id = ?").bind(timeZone, found.device.id).run();
     await configChanged(c.env, found.device.id);
   }
   return c.json({ ok: true });

@@ -9,6 +9,8 @@ typedef struct {
     sb_time_t now;
     bool time_known;
     uint64_t millis;
+    char time_zone[64];
+    int time_zone_calls;
     int random_seed;
     bool audio_on;
     char sound[16];

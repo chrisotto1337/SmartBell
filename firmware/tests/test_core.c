@@ -1562,6 +1562,66 @@ TEST(runtime_is_measured_on_battery) {
     CHECK(sb_core_view()->runtime_min == -1);
 }
 
+/* ---- Time zone */
+
+#define ZONE_MESSAGE(zone, alarms) \
+    "{\"type\":\"config\",\"config\":{\"owner\":\"Blitz\",\"version\":1," zone "\"alarms\":[" alarms "]}}"
+#define CANARY "\"timeZone\":\"WET0WEST,M3.5.0/1,M10.5.0\","
+
+TEST(time_zone_is_kept_without_network) {
+    fake_set_time(2026, 12, 29, TUE, 10, 0, 0);
+    sb_core_init();
+    CHECK(FAKE.time_zone_calls == 1); /* set at every start, before Wi-Fi */
+    CHECK_STR(FAKE.time_zone, "");
+    sb_core_net_state(true);
+    sb_core_net_message(ZONE_MESSAGE(CANARY, ""));
+    CHECK_STR(FAKE.time_zone, "WET0WEST,M3.5.0/1,M10.5.0");
+
+    FAKE.time_zone[0] = '\0';
+    sb_core_init(); /* power cut, no network */
+    CHECK_STR(FAKE.time_zone, "WET0WEST,M3.5.0/1,M10.5.0");
+
+    sb_core_net_message("{\"type\":\"unpaired\"}");
+    CHECK_STR(FAKE.time_zone, "");
+}
+
+TEST(broken_time_zones_are_ignored) {
+    static const char *const BAD[] = {"", "UTC", "Europe/Berlin", "1", "AB1", "<+03>-3", "CET-1 CEST", "CET-",
+                                      "CET-1CEST,M3.5.0,M10.5.0/3,aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"};
+    sb_config_t c;
+    char json[200];
+    for (size_t i = 0; i < sizeof(BAD) / sizeof(*BAD); i++) {
+        snprintf(json, sizeof(json), "{\"timeZone\":\"%s\"}", BAD[i]);
+        CHECK(sb_config_parse(json, &c));
+        CHECK_STR(c.time_zone, "");
+    }
+    CHECK(sb_config_parse("{\"timeZone\":\"STD-3:30\"}", &c));
+    CHECK_STR(c.time_zone, "STD-3:30");
+}
+
+TEST(alarm_rings_again_after_the_clock_went_back) {
+#define SEVEN "{\"id\":\"a1\",\"time\":\"07:00\",\"days\":127}"
+    fake_set_time(2026, 12, 29, TUE, 7, 0, 0);
+    sb_core_init();
+    sb_core_net_state(true);
+    sb_core_net_message(ZONE_MESSAGE("", SEVEN));
+    sb_core_tick();
+    CHECK(FAKE.audio_on);
+    sb_core_dismiss();
+    sb_core_net_message(ZONE_MESSAGE("", SEVEN)); /* same zone: once is enough */
+    sb_core_tick();
+    CHECK(!FAKE.audio_on);
+
+    fake_advance_ms(30 * 60000);
+    sb_core_net_message(ZONE_MESSAGE(CANARY, SEVEN));
+    fake_set_time(2026, 12, 29, TUE, 6, 30, 0);
+    sb_core_tick();
+    CHECK(!FAKE.audio_on);
+    fake_advance_ms(30 * 60000);
+    sb_core_tick();
+    CHECK(FAKE.audio_on);
+}
+
 int main(void) {
     RUN(minute_key_counts_minutes_across_days);
     RUN(matches_respects_weekdays_and_enabled);
@@ -1624,6 +1684,9 @@ int main(void) {
     RUN(automatic_power_mode_follows_cable_and_battery);
     RUN(sleep_mode_darkens_but_alarms_still_ring);
     RUN(runtime_is_measured_on_battery);
+    RUN(time_zone_is_kept_without_network);
+    RUN(broken_time_zones_are_ignored);
+    RUN(alarm_rings_again_after_the_clock_went_back);
     printf("\n%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }

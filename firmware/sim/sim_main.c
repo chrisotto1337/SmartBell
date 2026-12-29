@@ -19,6 +19,7 @@
 
 IMPORT(js_millis) double js_millis(void);
 IMPORT(js_local_time) int js_local_time(int *out7);
+IMPORT(js_time_zone) void js_time_zone(const char *rule);
 IMPORT(js_random) void js_random(uint8_t *buf, size_t len);
 IMPORT(js_audio_start) void js_audio_start(const char *sound);
 IMPORT(js_audio_stop) void js_audio_stop(void);
@@ -46,6 +47,7 @@ bool sb_hal_local_time(sb_time_t *out) {
     return true;
 }
 
+void sb_hal_time_zone(const char *rule) { js_time_zone(rule); }
 void sb_hal_random(uint8_t *buf, size_t len) { js_random(buf, len); }
 void sb_hal_audio_start(const char *sound) { js_audio_start(sound); }
 void sb_hal_audio_stop(void) { js_audio_stop(); }
@@ -112,7 +114,7 @@ void sb_hal_ota_start(const char *url) { (void)url; }
 const char *sb_hal_capabilities_json(void) {
     return "{\"board\":\"simulator\",\"arch\":\"wasm32\",\"display\":{\"shape\":\"round\",\"width\":466,"
            "\"height\":466},\"touch\":true,\"audioOut\":true,\"mic\":false,\"imu\":false,\"rtc\":false,"
-           "\"battery\":false,\"psramMB\":0,\"plugins\":false}";
+           "\"battery\":false,\"psramMB\":0,\"plugins\":false,\"timeZone\":true}";
 }
 
 /* ---- Display and touch */

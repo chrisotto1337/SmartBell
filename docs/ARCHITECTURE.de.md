@@ -142,11 +142,18 @@ Jedes Gerät meldet beim Koppeln ein Fähigkeitsprofil:
   "imu": false,
   "rtc": false,
   "battery": true,
+  "timeZone": true,
   "psramMB": 8
 }
 ```
 
 Der Server bietet damit nur passende Assets an. Günstigere Boards ohne PSRAM können voraussichtlich Skins und Skript-Apps, aber keine Plugins.
+
+### Zeitzone
+
+Jeder Wecker hat seine eigene Zeitzone, gewählt in der App (`devices.time_zone`, ein Name wie `Atlantic/Canary`). Ist das Handy in einer anderen Zeitzone, fragt die App, ob der Wecker umgestellt werden soll. Von selbst stellt sie ihn nie um, denn er kann zu Hause stehen. Die Konfiguration enthält die Zeitzone als POSIX-Regel (`"timeZone":"WET0WEST,M3.5.0/1,M10.5.0"`). Der Wecker speichert sie, also funktionieren Zeitumstellung und Wecken ohne Netz. Ohne Angabe gilt `SMARTBELL_TZ` aus dem Build (Deutschland). Weckzeiten und Nachtmodus gelten immer in der Ortszeit des Weckers. Wecker, die das können, melden `"timeZone": true` in ihren Fähigkeiten.
+
+Namen und Regeln stehen in `sdk/timezones-data.js`, erzeugt von `sdk/tools/timezones.py`. Neu ausführen, wenn ein Land seine Regeln ändert. Zeitzonen mit einer Ausnahme, die keine Regel ausdrücken kann, fehlen (Havanna, Stand 2026f).
 
 ### Verbindung und Koppeln
 
@@ -156,7 +163,7 @@ Ein Gerät hält eine WebSocket-Verbindung zu `/api/device/ws?id=<Geräte-ID>` o
 |---|---|---|
 | Gerät → Server | `{"type":"hello","deviceId","secret","fw","caps","configVersion"}` | Erste Nachricht nach dem Verbinden. Das Gerät erzeugt seine ID und ein 256-Bit-Geheimnis beim ersten Start; der Server speichert nur einen Hash des Geheimnisses. |
 | Server → Gerät | `{"type":"pairing","code":"482913"}` | Unbekanntes Gerät: zeigt diesen Code. Codes gelten 10 Minuten und werden erneuert, solange das Gerät wartet. |
-| Server → Gerät | `{"type":"config","config":{…}}` | Gekoppelt: Besitzer, Sprache, Weckzeiten, Skin, Nachtmodus, App-Liste und, falls vorhanden, eine neuere Firmware. Kommt nach hello und nach jeder Änderung. Das Gerät speichert sie, damit Weckzeiten ohne WLAN funktionieren. |
+| Server → Gerät | `{"type":"config","config":{…}}` | Gekoppelt: Besitzer, Sprache, Weckzeiten, Skin, Nachtmodus, Zeitzone, App-Liste und, falls vorhanden, eine neuere Firmware. Kommt nach hello und nach jeder Änderung. Das Gerät speichert sie, damit Weckzeiten ohne WLAN funktionieren. |
 | Server → Gerät | `{"type":"app","id","version","code"}` | Code einer freigegebenen App, nach jeder Config. |
 | Gerät → Server | `{"type":"status","battery","charging"}` | Akku in Prozent, nach hello und bei Änderungen ab 5 Prozentpunkten. |
 | Gerät → Server | `{"type":"plugins","safeMode","plugins":[{"name","version","state","error"}]}` | Sicherer Modus und Zustand jedes Plugins, wenn er sich ändert. |

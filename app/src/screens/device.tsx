@@ -10,10 +10,11 @@ import {
   type Sound,
   type WifiProfile,
 } from "../api";
-import { daysText, t } from "../i18n";
+import { daysText, t, timeIn, zoneText } from "../i18n";
 import { go } from "../router";
 import { previewSound } from "../sim/audio";
 import { Field, Notice, Screen, useAction } from "../ui";
+import { canonicalTimeZone, TIME_ZONES, timeZoneRule } from "../../../sdk/timezones.js";
 
 const SOUNDS: Sound[] = ["chime", "birds", "beep"];
 const SNOOZE = [5, 9, 10, 15];
@@ -65,6 +66,8 @@ export function DeviceScreen({ id, isAdmin, meId }: { id: string; isAdmin: boole
           </p>
         )}
       </header>
+
+      <TimeZoneQuestion key={device.id} device={device} reload={load} />
 
       <section>
         <h2>{t("device.alarms")}</h2>
@@ -123,6 +126,8 @@ export function DeviceScreen({ id, isAdmin, meId }: { id: string; isAdmin: boole
           })
         }
       />
+
+      <TimeZoneSection device={device} reload={load} />
 
       <section>
         <h2>{t("device.apps")}</h2>
@@ -499,6 +504,102 @@ function NightSection({ night, onSave }: { night: Night; onSave: (night: Night) 
           {t("device.save")}
         </button>
       </form>
+    </section>
+  );
+}
+
+function zoneLabel(name: string): string {
+  return zoneText(name, TIME_ZONES.find((z) => z.name === name)?.country ?? "");
+}
+
+/**
+ * On a trip: the phone follows the new time zone by itself, the clock only when
+ * someone says so here. The clock may well be at home.
+ */
+function TimeZoneQuestion({ device, reload }: { device: Device; reload: () => Promise<void> }) {
+  const key = `smartbell.zone.${device.id}`;
+  const phone = canonicalTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const [declined, setDeclined] = useState(() => localStorage.getItem(key));
+  const action = useAction();
+  const same = !phone || timeZoneRule(phone) === timeZoneRule(device.timeZone.name);
+  // Back in the clock's zone: the next trip may ask again.
+  useEffect(() => {
+    if (!same || declined === null) return;
+    localStorage.removeItem(key);
+    setDeclined(null);
+  }, [same]);
+  if (!phone || same || declined === phone || !device.timeZone.supported) return null;
+  return (
+    <section class="approve-box">
+      <p>{t("zone.ask", { phone: timeIn(phone), zone: zoneLabel(phone), clock: timeIn(device.timeZone.name) })}</p>
+      <p class="quiet">{t("zone.askHint")}</p>
+      <button
+        class="primary"
+        disabled={action.busy}
+        onClick={() =>
+          action.run(async () => {
+            await api.setTimeZone(device.id, phone);
+            await reload();
+          })
+        }
+      >
+        {t("zone.yes")}
+      </button>
+      <button
+        class="text"
+        disabled={action.busy}
+        onClick={() => {
+          localStorage.setItem(key, phone);
+          setDeclined(phone);
+        }}
+      >
+        {t("zone.no")}
+      </button>
+      <Notice error={action.error} />
+    </section>
+  );
+}
+
+function TimeZoneSection({ device, reload }: { device: Device; reload: () => Promise<void> }) {
+  const { name, supported } = device.timeZone;
+  const [chosen, setChosen] = useState(name);
+  const action = useAction();
+  useEffect(() => setChosen(name), [name]);
+  const options = TIME_ZONES.map((z) => ({ name: z.name, label: zoneText(z.name, z.country) })).sort((a, b) =>
+    a.label.localeCompare(b.label),
+  );
+  return (
+    <section>
+      <h2>{t("zone.title")}</h2>
+      {!supported && <p class="quiet">{t("zone.notSupported")}</p>}
+      {supported && (
+        <form
+          class="form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            action.run(async () => {
+              await api.setTimeZone(device.id, chosen);
+              await reload();
+            });
+          }}
+        >
+          <Field label={t("zone.now", { time: timeIn(name) })} hint={t("zone.hint")}>
+            {(p) => (
+              <select {...p} value={chosen} onChange={(e) => setChosen(e.currentTarget.value)}>
+                {options.map((o) => (
+                  <option key={o.name} value={o.name}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+          <button class="secondary" disabled={action.busy || chosen === name}>
+            {t("device.save")}
+          </button>
+          <Notice error={action.error} />
+        </form>
+      )}
     </section>
   );
 }
