@@ -135,6 +135,17 @@ static void parse_night(const cJSON *night, sb_config_t *c) {
     if (cJSON_IsNumber(b)) c->night.brightness = (uint8_t)(b->valueint < 5 ? 5 : b->valueint > 100 ? 100 : b->valueint);
 }
 
+/** Letters, then an offset and optional changeover dates. Anything else would silently mean UTC. */
+static bool is_time_zone(const char *s) {
+    const size_t len = strlen(s);
+    size_t name = 0;
+    while ((s[name] >= 'A' && s[name] <= 'Z') || (s[name] >= 'a' && s[name] <= 'z')) name++;
+    if (len >= SB_TIME_ZONE_LEN || name < 3) return false;
+    const char *offset = s + name + (s[name] == '-' || s[name] == '+');
+    if (*offset < '0' || *offset > '9') return false;
+    return strspn(offset, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789,./:+-") == strlen(offset);
+}
+
 static bool is_hex(const char *s, size_t len) {
     if (strlen(s) != len) return false;
     for (size_t i = 0; i < len; i++) {
@@ -203,6 +214,10 @@ bool sb_config_parse(const char *json, sb_config_t *out) {
     }
     parse_theme(cJSON_GetObjectItemCaseSensitive(root, "skin"), &out->theme);
     parse_night(cJSON_GetObjectItemCaseSensitive(root, "night"), out);
+    const cJSON *zone = cJSON_GetObjectItemCaseSensitive(root, "timeZone");
+    if (cJSON_IsString(zone) && is_time_zone(zone->valuestring)) {
+        copy_str(out->time_zone, sizeof(out->time_zone), zone, "");
+    }
     out->ai_enabled = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(root, "ai"), "enabled"));
     const cJSON *fw = cJSON_GetObjectItemCaseSensitive(root, "firmware");
     const cJSON *fw_version = cJSON_GetObjectItemCaseSensitive(fw, "version");
@@ -263,6 +278,7 @@ bool sb_config_to_json(const sb_config_t *c, char *buf, size_t len) {
     cJSON_AddStringToObject(night, "from", from);
     cJSON_AddStringToObject(night, "to", to);
     cJSON_AddNumberToObject(night, "brightness", c->night.brightness);
+    if (c->time_zone[0]) cJSON_AddStringToObject(root, "timeZone", c->time_zone);
     cJSON_AddBoolToObject(cJSON_AddObjectToObject(root, "ai"), "enabled", c->ai_enabled);
     cJSON *apps = cJSON_AddArrayToObject(root, "apps");
     for (int i = 0; i < c->app_count; i++) {

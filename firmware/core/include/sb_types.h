@@ -12,6 +12,7 @@
 #define SB_LABEL_LEN 48
 #define SB_MAX_APPS 4
 #define SB_APP_NAME_LEN 64
+#define SB_TIME_ZONE_LEN 48
 #define SB_NICK_LEN 100 /* 24 characters, up to 4 bytes each in UTF-8 */
 
 /** Local wall-clock time, already converted to the device's time zone. */
@@ -111,6 +112,7 @@ typedef struct {
         uint16_t from, to;  /* minutes after midnight, the night may cross midnight */
         uint8_t brightness; /* 5..100 percent while it is night */
     } night;
+    char time_zone[SB_TIME_ZONE_LEN]; /* POSIX rule such as "WET0WEST,M3.5.0/1,M10.5.0", empty: the board's own */
     bool ai_enabled; /* a parent allowed talking to Claude on this clock */
     int plugin_count;
     sb_plugin_ref_t plugins[SB_MAX_PLUGINS];

@@ -83,9 +83,6 @@ void net_init(const char *device_id) {
     queue = xQueueCreate(16, sizeof(net_event_t));
     rx_buf = heap_caps_malloc(RX_MAX, MALLOC_CAP_SPIRAM);
 
-    setenv("TZ", CONFIG_SMARTBELL_TZ, 1);
-    tzset();
-
     /* Golden rule 1: without Wi-Fi the clock still runs and rings. A failure here
      * (for example no memory) leaves the clock offline instead of restarting it. */
     esp_err_t err = esp_netif_init();

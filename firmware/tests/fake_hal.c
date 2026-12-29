@@ -29,6 +29,7 @@ const char *fake_last_sent(void) { return FAKE.sent_count ? FAKE.sent[(FAKE.sent
 
 uint64_t sb_hal_millis(void) { return FAKE.millis; }
 bool sb_hal_local_time(sb_time_t *out) { *out = FAKE.now; return FAKE.time_known; }
+void sb_hal_time_zone(const char *rule) { snprintf(FAKE.time_zone, sizeof(FAKE.time_zone), "%s", rule); FAKE.time_zone_calls++; }
 void sb_hal_random(uint8_t *buf, size_t len) { for (size_t i = 0; i < len; i++) buf[i] = (uint8_t)(i * 37 + 11 + FAKE.random_seed); }
 void sb_hal_audio_start(const char *sound) { FAKE.audio_on = true; snprintf(FAKE.sound, sizeof(FAKE.sound), "%s", sound); }
 void sb_hal_audio_stop(void) { FAKE.audio_on = false; }

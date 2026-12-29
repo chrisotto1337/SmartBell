@@ -7,6 +7,7 @@ import "@fontsource-variable/lexend";
 import { SimVoice } from "./voice";
 import "./sim.css";
 import { SimAudio } from "./audio";
+import { zoneForRule } from "../../../sdk/timezones.js";
 
 const W = 466;
 const H = 466;
@@ -89,11 +90,25 @@ document.documentElement.lang = de ? "de" : "en";
 /* ---- Time: real time plus an optional offset to try alarms quickly. */
 
 let offsetMs = 0;
+/** The zone chosen in the app; undefined means the zone of this browser. */
+let timeZone: string | undefined;
+
+/** Now on the simulated clock, as a Date whose local fields are the clock's. */
+function clockNow(): Date {
+  const real = new Date(Date.now() + offsetMs);
+  if (!timeZone) return real;
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric",
+  }).formatToParts(real);
+  const n = (type: string) => Number(parts.find((p) => p.type === type)!.value);
+  return new Date(n("year"), n("month") - 1, n("day"), n("hour"), n("minute"), n("second"));
+}
 
 function setClock(hhmm: string) {
   const [h, m] = hhmm.split(":").map(Number);
   if (h === undefined || m === undefined || Number.isNaN(h) || Number.isNaN(m)) return;
-  const now = new Date();
+  offsetMs = 0;
+  const now = clockNow();
   const target = new Date(now);
   target.setHours(h, m, 0, 0);
   offsetMs = target.getTime() - now.getTime();
@@ -159,11 +174,14 @@ let image: ImageData | null = null;
 const env = {
   js_millis: () => performance.now(),
   js_local_time: (out: number) => {
-    const d = new Date(Date.now() + offsetMs);
+    const d = clockNow();
     const v = new DataView(wasm.memory.buffer, out, 28);
     const fields = [d.getFullYear(), d.getMonth() + 1, d.getDate(), ((d.getDay() + 6) % 7) + 1, d.getHours(), d.getMinutes(), d.getSeconds()];
     fields.forEach((value, i) => v.setInt32(i * 4, value, true));
     return 1;
+  },
+  js_time_zone: (ptr: number) => {
+    timeZone = zoneForRule(readString(ptr)) ?? undefined;
   },
   js_random: (ptr: number, len: number) => crypto.getRandomValues(bytes().subarray(ptr, ptr + len)),
   js_audio_start: (ptr: number) => (preview ? undefined : audio.start(readString(ptr))),
@@ -337,7 +355,7 @@ let previewOwner = "SmartBell";
 let previewLocale = de ? "de" : "en";
 
 function previewConfig(skin: unknown, ring: boolean) {
-  const d = new Date(Date.now() + offsetMs);
+  const d = clockNow();
   const now = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
   const alarms = ring
     ? [{ id: `preview-${Date.now()}`, time: now, days: 0x7f, label: "", sound: "chime" }]

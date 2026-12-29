@@ -15,6 +15,10 @@ uint64_t sb_hal_millis(void);
 /** Local time in the device's time zone. Returns false while the time is unknown. */
 bool sb_hal_local_time(sb_time_t *out);
 
+/** Sets the time zone for sb_hal_local_time, as a POSIX rule. Empty: the zone the board was
+ *  built with. The core calls it at every start and when the zone changes. */
+void sb_hal_time_zone(const char *rule);
+
 /** Fills buf with random bytes from a good source. */
 void sb_hal_random(uint8_t *buf, size_t len);
 

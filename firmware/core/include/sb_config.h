@@ -9,6 +9,8 @@
  *
  * days: bit 0 = Monday … bit 6 = Sunday, 0 = once.
  * "night" is optional: {"enabled":true,"from":"19:30","to":"06:30","brightness":15}.
+ * "timeZone" is optional: a POSIX rule such as "WET0WEST,M3.5.0/1,M10.5.0". Missing or
+ * broken, the clock keeps the zone it was built with.
  * "skin" is optional, see docs/SKINS.md. Missing or broken values fall back
  * to the default look, so a bad skin can never stop the clock.
  */

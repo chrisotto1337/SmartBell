@@ -370,6 +370,14 @@ const de = {
   "device.nightFrom": "Ab",
   "device.nightTo": "Bis",
   "device.nightBrightness": "Helligkeit nachts",
+  "zone.title": "Zeitzone",
+  "zone.hint": "Uhrzeit und alle Weckzeiten dieses Weckers richten sich nach dieser Zeitzone, Sommerzeit inklusive.",
+  "zone.now": "Der Wecker zeigt jetzt {time} Uhr.",
+  "zone.notSupported": "Dieser Wecker läuft fest auf deutscher Zeit. Nach seinem nächsten Software-Update kannst du hier die Zeitzone wählen.",
+  "zone.ask": "Auf deinem Handy ist es {phone} Uhr ({zone}), auf diesem Wecker {clock} Uhr. Wecker umstellen?",
+  "zone.askHint": "Weckzeiten gelten dann in der neuen Ortszeit. Stell ihn nur um, wenn der Wecker bei dir ist.",
+  "zone.yes": "Wecker umstellen",
+  "zone.no": "So lassen",
   "wifi.title": "WLAN",
   "wifi.hint": "Der Wecker merkt sich bis zu 10 WLANs und nimmt das, das am Wecker gewählt ist. Gewechselt wird am Wecker: antippen, dann WLAN.",
   "wifi.unknown": "Der Wecker hat seine WLANs noch nicht gemeldet. Das passiert, sobald er online ist.",
@@ -784,6 +792,14 @@ const en: Record<Key, string> = {
   "device.nightFrom": "From",
   "device.nightTo": "Until",
   "device.nightBrightness": "Brightness at night",
+  "zone.title": "Time zone",
+  "zone.hint": "The time and all alarms of this clock follow this time zone, daylight saving included.",
+  "zone.now": "This clock now shows {time}.",
+  "zone.notSupported": "This clock always runs on German time. After its next software update you can choose the time zone here.",
+  "zone.ask": "Your phone says {phone} ({zone}), this clock says {clock}. Change the clock?",
+  "zone.askHint": "Alarms then ring at the new local time. Only change it if the clock is with you.",
+  "zone.yes": "Change the clock",
+  "zone.no": "Leave it",
   "wifi.title": "Wi-Fi",
   "wifi.hint": "The clock keeps up to 10 Wi-Fi networks and uses the one chosen on the clock. Switching happens on the clock: tap it, then Wi-Fi.",
   "wifi.unknown": "The clock has not reported its Wi-Fi networks yet. It will as soon as it is online.",
@@ -862,4 +878,15 @@ export function daysText(days: number): string {
   if (days === 0x60) return t("days.weekend");
   const short = t("days.short").split(",");
   return short.filter((_, i) => days & (1 << i)).join(", ");
+}
+
+/** "Spanien, Canary" for Atlantic/Canary. */
+export function zoneText(name: string, country: string): string {
+  const city = name.split("/").pop()!.replace(/_/g, " ");
+  return `${new Intl.DisplayNames(locale.value, { type: "region" }).of(country) ?? country}, ${city}`;
+}
+
+/** The time in a zone, "10:15". */
+export function timeIn(zone: string): string {
+  return new Intl.DateTimeFormat(locale.value, { hour: "2-digit", minute: "2-digit", timeZone: zone }).format(Date.now());
 }
