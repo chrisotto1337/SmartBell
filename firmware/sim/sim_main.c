@@ -114,7 +114,7 @@ void sb_hal_ota_start(const char *url) { (void)url; }
 const char *sb_hal_capabilities_json(void) {
     return "{\"board\":\"simulator\",\"arch\":\"wasm32\",\"display\":{\"shape\":\"round\",\"width\":466,"
            "\"height\":466},\"touch\":true,\"audioOut\":true,\"mic\":false,\"imu\":false,\"rtc\":false,"
-           "\"battery\":false,\"psramMB\":0,\"plugins\":false,\"timeZone\":true}";
+           "\"battery\":false,\"psramMB\":0,\"plugins\":false,\"timeZone\":true,\"appLimit\":true}";
 }
 
 /* ---- Display and touch */

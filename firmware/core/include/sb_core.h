@@ -11,7 +11,7 @@
 
 /* Raise this to publish an update: once it is on main, CI makes the release and clocks install it. */
 #ifndef SB_FIRMWARE_VERSION
-#define SB_FIRMWARE_VERSION "0.9.2"
+#define SB_FIRMWARE_VERSION "0.9.3"
 #endif
 
 /** Updates only start when the next alarm is at least this far away. */
@@ -99,6 +99,8 @@ typedef struct {
     sb_theme_t theme;              /* the owner's skin, or the default look */
     int app_count;
     char app_names[SB_MAX_APPS][SB_APP_NAME_LEN];
+    bool app_locked;               /* today's app time is used up */
+    char apps_title[32];           /* "Apps", or the time left with a limit */
     char app_error[160];           /* set when the open app broke */
     bool night;                    /* night mode: dim, calm face */
     int brightness;                /* 5..100, what the display is set to */
@@ -202,6 +204,8 @@ void sb_core_preview_app(const char *code);
 /** Apps close after this much time without a tap: a bedside clock should show the time. */
 #define SB_APP_IDLE_MS (3u * 60u * 1000u)
 #define SB_APP_TICK_MS 250u
+/** Used app time is stored this often, so a restart does not give it back. */
+#define SB_APP_TIME_SAVE_MS 60000u
 
 /** At night a touch lights the screen up fully for this long. */
 #define SB_WAKE_MS 10000u

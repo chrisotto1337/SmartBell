@@ -7,8 +7,8 @@ import {
   type MemberRow,
   type Role,
 } from "../db";
-import { canModify } from "../access";
-import { notifyDevice } from "../devices";
+import { canModify, mayControl } from "../access";
+import { configChanged, notifyDevice } from "../devices";
 import type { AppEnv } from "../env";
 import { requireFamilyAdmin, requireSession } from "../session";
 import { isValidNickname, now } from "../util";
@@ -63,6 +63,7 @@ family.get("/", async (c) => {
     family: fam ? { id: fam.id, name: fam.name } : null,
     members: results.map((m) => ({
       ...memberJson(m),
+      appMinutes: m.app_minutes,
       passkeyCount: m.passkey_count,
       deviceCount: m.device_count,
       pendingInvitation: m.invitation_id
@@ -135,6 +136,21 @@ family.patch("/members/:id", async (c) => {
   if (body?.role !== "admin" && body?.role !== "member") return c.json({ error: "invalid_input" }, 400);
   await c.env.DB.prepare("UPDATE members SET role = ? WHERE id = ?").bind(body.role, member.id).run();
   return c.json({ member: memberJson({ ...member, role: body.role }) });
+});
+
+/** Minutes of apps per day on this member's clocks, null for no limit. */
+family.put("/members/:id/app-time", async (c) => {
+  const admin = c.get("member");
+  const member = await memberInFamily(c.env.DB, admin.family_id, c.req.param("id"));
+  if (!member) return c.json({ error: "not_found" }, 404);
+  if (!mayControl(admin, member)) return c.json({ error: "forbidden" }, 403);
+  const minutes = (await readJson<{ minutes?: unknown }>(c))?.minutes;
+  const valid = minutes === null || (typeof minutes === "number" && Number.isInteger(minutes) && minutes >= 1 && minutes <= 240);
+  if (!valid) return c.json({ error: "invalid_input" }, 400);
+  await c.env.DB.prepare("UPDATE members SET app_minutes = ? WHERE id = ?").bind(minutes, member.id).run();
+  const { results } = await c.env.DB.prepare("SELECT id FROM devices WHERE member_id = ?").bind(member.id).all<{ id: string }>();
+  await Promise.all(results.map((d) => configChanged(c.env, d.id)));
+  return c.json({ ok: true });
 });
 
 family.delete("/members/:id", async (c) => {

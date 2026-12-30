@@ -107,6 +107,7 @@ typedef struct {
         char name[SB_APP_NAME_LEN];
         int64_t version;
     } apps[SB_MAX_APPS];
+    int app_minutes; /* daily budget for all apps together, set by a parent; 0: no limit */
     struct {
         bool enabled;
         uint16_t from, to;  /* minutes after midnight, the night may cross midnight */

@@ -228,6 +228,11 @@ bool sb_config_parse(const char *json, sb_config_t *out) {
         copy_str(out->firmware_url, sizeof(out->firmware_url), fw_url, "");
     }
 
+    const cJSON *minutes = cJSON_GetObjectItemCaseSensitive(root, "appMinutes");
+    if (cJSON_IsNumber(minutes) && minutes->valueint > 0) {
+        out->app_minutes = minutes->valueint < 1440 ? minutes->valueint : 1440;
+    }
+
     const cJSON *app;
     cJSON_ArrayForEach(app, cJSON_GetObjectItemCaseSensitive(root, "apps")) {
         if (out->app_count >= SB_MAX_APPS) break;
@@ -280,6 +285,7 @@ bool sb_config_to_json(const sb_config_t *c, char *buf, size_t len) {
     cJSON_AddNumberToObject(night, "brightness", c->night.brightness);
     if (c->time_zone[0]) cJSON_AddStringToObject(root, "timeZone", c->time_zone);
     cJSON_AddBoolToObject(cJSON_AddObjectToObject(root, "ai"), "enabled", c->ai_enabled);
+    if (c->app_minutes > 0) cJSON_AddNumberToObject(root, "appMinutes", c->app_minutes);
     cJSON *apps = cJSON_AddArrayToObject(root, "apps");
     for (int i = 0; i < c->app_count; i++) {
         cJSON *item = cJSON_CreateObject();

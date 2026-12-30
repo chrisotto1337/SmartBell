@@ -492,6 +492,105 @@ TEST(core_app_errors_do_not_stop_the_clock) {
     CHECK(FAKE.audio_on);
 }
 
+static void limited_app(int minutes, int version) {
+    char msg[400];
+    snprintf(msg, sizeof(msg),
+             "{\"type\":\"config\",\"config\":{\"owner\":\"Blitz\",\"version\":%d,\"appMinutes\":%d,"
+             "\"alarms\":[{\"id\":\"a1\",\"time\":\"12:30\",\"days\":127}],"
+             "\"apps\":[{\"id\":\"11112222-aaaa\",\"name\":\"W\",\"version\":1}]}}",
+             version, minutes);
+    sb_core_net_message(msg);
+    sb_core_net_message("{\"type\":\"app\",\"id\":\"11112222-aaaa\",\"code\":\"x = 1\"}");
+}
+
+static void play(int seconds) {
+    for (int i = 0; i < seconds; i++) {
+        fake_advance_ms(1000);
+        sb_core_touch();
+        sb_core_tick();
+    }
+}
+
+static bool app_opens(void) {
+    sb_core_open_app(0);
+    sb_core_tick();
+    const bool open = sb_core_view()->mode == SB_MODE_APP;
+    sb_core_close_app();
+    sb_core_tick();
+    return open;
+}
+
+TEST(app_time_locks_all_apps_until_the_next_day) {
+    fake_set_time(2026, 12, 7, MON, 12, 0, 0);
+    sb_core_init();
+    sb_core_set_drawer(&FAKE_DRAW);
+    limited_app(2, 3);
+    sb_core_tick();
+    CHECK_STR(sb_core_view()->apps_title, "Noch 2 min");
+    sb_core_open_app(0);
+    play(70);
+    sb_core_close_app();
+    play(300); /* the clock face does not count */
+    CHECK_STR(sb_core_view()->apps_title, "Noch 1 min");
+    sb_core_open_app(0);
+    play(49);
+    CHECK(sb_core_view()->mode == SB_MODE_APP);
+    play(2);
+    CHECK(sb_core_view()->mode == SB_MODE_APPS);
+    CHECK(sb_core_view()->app_locked);
+    CHECK(!sb_app_running());
+    CHECK(!app_opens());
+
+    /* A restart does not give the time back, also while the time is unknown. */
+    FAKE.time_known = false;
+    sb_core_init();
+    CHECK(!app_opens());
+    FAKE.time_known = true;
+    sb_core_tick();
+    CHECK(!app_opens());
+
+    /* The alarm still rings. */
+    fake_set_time(2026, 12, 7, MON, 12, 30, 0);
+    sb_core_tick();
+    CHECK(FAKE.audio_on);
+    sb_core_dismiss();
+
+    fake_set_time(2026, 12, 8, TUE, 0, 0, 0);
+    sb_core_tick();
+    CHECK(!sb_core_view()->app_locked);
+    CHECK(app_opens());
+
+    /* Back to yesterday (another time zone) and forward again: no second budget. */
+    sb_core_open_app(0);
+    play(125);
+    CHECK(sb_core_view()->app_locked);
+    fake_set_time(2026, 12, 7, MON, 23, 0, 0);
+    sb_core_tick();
+    CHECK(sb_core_view()->app_locked);
+    fake_set_time(2026, 12, 8, TUE, 1, 0, 0);
+    sb_core_tick();
+    CHECK(sb_core_view()->app_locked);
+}
+
+TEST(app_time_can_be_changed_and_lifted_by_a_parent) {
+    fake_set_time(2026, 12, 7, MON, 12, 0, 0);
+    sb_core_init();
+    sb_core_set_drawer(&FAKE_DRAW);
+    limited_app(1, 3);
+    sb_core_open_app(0);
+    play(61);
+    CHECK(sb_core_view()->app_locked);
+    limited_app(5, 4);
+    sb_core_tick();
+    CHECK(!sb_core_view()->app_locked);
+    CHECK_STR(sb_core_view()->apps_title, "Noch 4 min");
+    limited_app(1, 5);
+    CHECK(!app_opens());
+    limited_app(0, 6);
+    CHECK(app_opens());
+    CHECK_STR(sb_core_view()->apps_title, "Apps");
+}
+
 TEST(core_app_closes_when_idle_and_when_removed) {
     fake_set_time(2026, 12, 7, MON, 12, 0, 0);
     sb_core_init();
@@ -1652,6 +1751,8 @@ int main(void) {
     RUN(core_runs_installed_app_and_alarm_wins);
     RUN(core_app_errors_do_not_stop_the_clock);
     RUN(core_app_closes_when_idle_and_when_removed);
+    RUN(app_time_locks_all_apps_until_the_next_day);
+    RUN(app_time_can_be_changed_and_lifted_by_a_parent);
     RUN(core_updates_only_when_safe);
     RUN(core_dims_at_night_and_lights_up_for_alarms);
     RUN(core_night_can_be_switched_off);

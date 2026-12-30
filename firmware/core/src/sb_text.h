@@ -95,6 +95,8 @@ typedef enum {
     SB_TXT_RUNTIME,
     SB_TXT_RUNTIME_MEASURING,
     SB_TXT_NO_BATTERY,
+    SB_TXT_APPS_LEFT,
+    SB_TXT_APPS_LOCKED,
     SB_TXT_COUNT
 } sb_text_id_t;
 

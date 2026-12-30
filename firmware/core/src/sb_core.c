@@ -16,6 +16,7 @@
 #define KEY_CONFIG "config"
 #define KEY_BRIGHTNESS "brightness"
 #define KEY_POWER "power"
+#define KEY_APP_TIME "app_time"
 #define CONFIG_JSON_MAX 12288
 
 typedef enum { UI_CLOCK, UI_LAUNCHER, UI_APP, UI_PLUGIN, UI_TALK, UI_WIFI, UI_APPS, UI_BRIGHTNESS, UI_INFO, UI_BATTERY } ui_mode_t;
@@ -34,6 +35,8 @@ static struct {
     char app_error[160];
     uint64_t last_app_tick, last_touch;
     sb_app_env_t app_env;
+    int64_t app_day; /* the day app_used_ms belongs to */
+    uint64_t app_used_ms, app_saved_ms, app_counted;
     sb_time_t now;
     bool time_known;
     bool ota_started;
@@ -79,6 +82,10 @@ static struct {
     uint64_t phone_since, phone_saved_at;
     char wifi_report[700]; /* last list sent to the server */
 } S;
+
+static bool apps_locked(void) {
+    return S.config.app_minutes > 0 && S.app_used_ms >= (uint64_t)S.config.app_minutes * 60000u;
+}
 
 static sb_locale_t host_locale(void) { return S.config.locale; }
 static const char *host_owner(void) { return S.config.owner; }
@@ -470,6 +477,13 @@ static void build_view(const sb_time_t *now, bool time_known) {
     /* Plugins with a screen come after the apps, as long as there is room. */
     v->app_count += sb_plugins_screens(&v->app_names[v->app_count], S.launcher_slots, SB_MAX_APPS - v->app_count);
     snprintf(v->app_error, sizeof(v->app_error), "%s", S.app_error);
+    v->app_locked = apps_locked();
+    if (S.config.app_minutes > 0 && !v->app_locked) {
+        const uint64_t left_ms = (uint64_t)S.config.app_minutes * 60000u - S.app_used_ms;
+        snprintf(v->apps_title, sizeof(v->apps_title), sb_text(loc, SB_TXT_APPS_LEFT), (int)((left_ms + 59999u) / 60000u));
+    } else {
+        snprintf(v->apps_title, sizeof(v->apps_title), "%s", sb_text(loc, SB_TXT_APPS));
+    }
 
     v->ai = S.config.ai_enabled && S.config.paired;
     v->talk = S.talk;
@@ -545,6 +559,48 @@ static void build_view(const sb_time_t *now, bool time_known) {
     }
 }
 
+/* ---- App time: a daily budget for all apps together, set by a parent. Works without network. */
+
+static void save_app_time(void) {
+    if (S.app_saved_ms == S.app_used_ms) return;
+    char value[48];
+    snprintf(value, sizeof(value), "%lld %llu", (long long)S.app_day, (unsigned long long)S.app_used_ms);
+    sb_hal_storage_write(KEY_APP_TIME, value);
+    S.app_saved_ms = S.app_used_ms;
+}
+
+static void load_app_time(void) {
+    char value[48];
+    long long day;
+    unsigned long long used;
+    if (sb_hal_storage_read(KEY_APP_TIME, value, sizeof(value)) && sscanf(value, "%lld %llu", &day, &used) == 2) {
+        S.app_day = day;
+        S.app_used_ms = S.app_saved_ms = used;
+    }
+}
+
+static void run_app_time(uint64_t now_ms) {
+    const uint64_t passed = now_ms - S.app_counted;
+    S.app_counted = now_ms;
+    if (S.time_known) {
+        const int64_t today = sb_minute_key(&S.now) / 1440;
+        /* One day back is a changed time zone, not a new day: otherwise switching zones refills the budget. */
+        if (today > S.app_day || today < S.app_day - 1) {
+            S.app_day = today;
+            S.app_used_ms = S.app_saved_ms = 0;
+        }
+    }
+    const bool in_use = (S.ui == UI_APP || S.ui == UI_PLUGIN) && !S.screen_off && !S.app_error[0] &&
+                        S.ringer.state != SB_RINGER_RINGING;
+    if (in_use && S.config.app_minutes > 0) S.app_used_ms += passed;
+    const bool locked = apps_locked();
+    if (!in_use || locked || S.app_used_ms - S.app_saved_ms >= SB_APP_TIME_SAVE_MS) save_app_time();
+    if (in_use && locked) { /* shows why the app closed */
+        sb_core_close_app();
+        sb_core_open_apps();
+    }
+}
+
 /* ---- Lifecycle */
 
 void sb_core_init(void) {
@@ -578,6 +634,7 @@ void sb_core_init(void) {
         const int m = atoi(stored);
         if (m >= 0 && m < SB_POWER_COUNT) S.power_mode = (sb_power_t)m;
     }
+    load_app_time();
     sb_plugins_config(S.config.plugins, S.config.plugin_count, true);
     sb_core_tick();
 }
@@ -769,6 +826,7 @@ void sb_core_power_off_confirm(void) {
     S.power_ask = false;
     if (S.ui == UI_TALK) stop_voice();
     sb_app_stop();
+    save_app_time();
     sb_hal_power_off(); /* does not come back on boards that can switch off */
 }
 
@@ -849,6 +907,7 @@ void sb_core_tick(void) {
     const uint64_t now_ms = sb_hal_millis();
     handle_ring_event(sb_ringer_tick(&S.ringer, S.config.alarms, S.config.alarm_count, &S.now, S.time_known, now_ms));
     run_apps(now_ms);
+    run_app_time(now_ms);
     maybe_update();
     run_button(now_ms);
     run_power(now_ms);
@@ -967,6 +1026,10 @@ static void open_plugin(int slot) {
 
 void sb_core_open_app(int index) {
     if (index < 0 || S.ringer.state == SB_RINGER_RINGING) return;
+    if (apps_locked()) {
+        sb_core_open_apps();
+        return;
+    }
     if (index >= S.config.app_count) {
         if (index < S.view.app_count) open_plugin(S.launcher_slots[index - S.config.app_count]);
         return;

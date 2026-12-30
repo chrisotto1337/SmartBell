@@ -143,6 +143,7 @@ Jedes Gerät meldet beim Koppeln ein Fähigkeitsprofil:
   "rtc": false,
   "battery": true,
   "timeZone": true,
+  "appLimit": true,
   "psramMB": 8
 }
 ```
@@ -155,6 +156,10 @@ Jeder Wecker hat seine eigene Zeitzone, gewählt in der App (`devices.time_zone`
 
 Namen und Regeln stehen in `sdk/timezones-data.js`, erzeugt von `sdk/tools/timezones.py`. Neu ausführen, wenn ein Land seine Regeln ändert. Zeitzonen mit einer Ausnahme, die keine Regel ausdrücken kann, fehlen (Havanna, Stand 2026f).
 
+### App-Zeit
+
+Ein Familien-Admin kann begrenzen, wie lange alle Apps auf den Weckern eines Mitglieds pro Tag benutzt werden dürfen (`members.app_minutes`, 1 bis 240 Minuten, auf der Familienseite). Die Grenze gehört zum Mitglied, neu koppeln hebt sie also nicht auf. In der Config steht sie als `"appMinutes":10`; fehlt sie, gibt es keine Grenze. Der Wecker zählt selbst, auch offline: jede offene Skript-App und jede Plugin-Seite, mindestens einmal pro Minute gespeichert, damit ein Neustart nichts zurückgibt. Ist das Budget verbraucht, schließt sich die App, und die App-Liste bleibt bis Mitternacht (Ortszeit des Weckers) gesperrt. Das Klingeln ist nicht betroffen. Jeder Wecker zählt für sich. Wecker, die das können, melden `"appLimit": true`.
+
 ### Verbindung und Koppeln
 
 Ein Gerät hält eine WebSocket-Verbindung zu `/api/device/ws?id=<Geräte-ID>` offen. Der Server gibt jedem Gerät ein eigenes Durable Object. Das beantwortet Keep-alive-Pings, ohne aufzuwachen, und schickt Änderungen sofort weiter.
@@ -163,7 +168,7 @@ Ein Gerät hält eine WebSocket-Verbindung zu `/api/device/ws?id=<Geräte-ID>` o
 |---|---|---|
 | Gerät → Server | `{"type":"hello","deviceId","secret","fw","caps","configVersion"}` | Erste Nachricht nach dem Verbinden. Das Gerät erzeugt seine ID und ein 256-Bit-Geheimnis beim ersten Start; der Server speichert nur einen Hash des Geheimnisses. |
 | Server → Gerät | `{"type":"pairing","code":"482913"}` | Unbekanntes Gerät: zeigt diesen Code. Codes gelten 10 Minuten und werden erneuert, solange das Gerät wartet. |
-| Server → Gerät | `{"type":"config","config":{…}}` | Gekoppelt: Besitzer, Sprache, Weckzeiten, Skin, Nachtmodus, Zeitzone, App-Liste und, falls vorhanden, eine neuere Firmware. Kommt nach hello und nach jeder Änderung. Das Gerät speichert sie, damit Weckzeiten ohne WLAN funktionieren. |
+| Server → Gerät | `{"type":"config","config":{…}}` | Gekoppelt: Besitzer, Sprache, Weckzeiten, Skin, Nachtmodus, Zeitzone, App-Liste, App-Zeit und, falls vorhanden, eine neuere Firmware. Kommt nach hello und nach jeder Änderung. Das Gerät speichert sie, damit Weckzeiten ohne WLAN funktionieren. |
 | Server → Gerät | `{"type":"app","id","version","code"}` | Code einer freigegebenen App, nach jeder Config. |
 | Gerät → Server | `{"type":"status","battery","charging"}` | Akku in Prozent, nach hello und bei Änderungen ab 5 Prozentpunkten. |
 | Gerät → Server | `{"type":"plugins","safeMode","plugins":[{"name","version","state","error"}]}` | Sicherer Modus und Zustand jedes Plugins, wenn er sich ändert. |

@@ -72,6 +72,8 @@ async function deviceJson(c: Context<AppEnv>, d: DeviceRow, owner: MemberRow) {
     online: await isOnline(c.env, d.id),
     skin: skin && visibleTo(skin, owner) ? { id: skin.id, name: nameFor(skin, owner) } : null,
     apps: (await deviceApps(c.env.DB, d.id, owner)).map((a) => ({ id: a.id, name: a.name })),
+    // Set per member by a parent, see routes/family.ts. Older firmware ignores it.
+    appLimit: { minutes: owner.app_minutes, supported: capabilities?.appLimit === true },
     night: nightJson(d),
     // Older firmware ignores the time zone and stays on German time.
     timeZone: { name: d.time_zone ?? DEFAULT_TIME_ZONE, supported: capabilities?.timeZone === true },
