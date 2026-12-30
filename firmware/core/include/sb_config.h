@@ -11,6 +11,7 @@
  * "night" is optional: {"enabled":true,"from":"19:30","to":"06:30","brightness":15}.
  * "timeZone" is optional: a POSIX rule such as "WET0WEST,M3.5.0/1,M10.5.0". Missing or
  * broken, the clock keeps the zone it was built with.
+ * "appMinutes" is optional: how long all apps together may be used per day. Missing: no limit.
  * "skin" is optional, see docs/SKINS.md. Missing or broken values fall back
  * to the default look, so a bad skin can never stop the clock.
  */

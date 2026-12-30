@@ -95,6 +95,8 @@ static const char *const TEXT[2][SB_TXT_COUNT] = {
             [SB_TXT_RUNTIME] = "noch etwa %d h %02d min",
             [SB_TXT_RUNTIME_MEASURING] = "Laufzeit wird gemessen",
             [SB_TXT_NO_BATTERY] = "Ohne Akku",
+            [SB_TXT_APPS_LEFT] = "Noch %d min",
+            [SB_TXT_APPS_LOCKED] = "Die App-Zeit für heute ist um. Morgen geht es weiter.",
         },
     [SB_LOCALE_EN] =
         {
@@ -190,6 +192,8 @@ static const char *const TEXT[2][SB_TXT_COUNT] = {
             [SB_TXT_RUNTIME] = "about %d h %02d min left",
             [SB_TXT_RUNTIME_MEASURING] = "Measuring the runtime",
             [SB_TXT_NO_BATTERY] = "No battery",
+            [SB_TXT_APPS_LEFT] = "%d min left",
+            [SB_TXT_APPS_LOCKED] = "App time is over for today. It continues tomorrow.",
         },
 };
 

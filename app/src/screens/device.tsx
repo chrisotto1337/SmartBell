@@ -150,6 +150,11 @@ export function DeviceScreen({ id, isAdmin, meId }: { id: string; isAdmin: boole
             </li>
           ))}
         </ul>
+        {device.appLimit.minutes !== null && (
+          <p class="quiet">
+            {t(device.appLimit.supported ? "appTime.limit" : "appTime.notSupported", { count: device.appLimit.minutes })}
+          </p>
+        )}
         {device.apps.length < 4 && (
           <a href={`#/apps?device=${id}`} class="button secondary add">
             {t("device.addApp")}

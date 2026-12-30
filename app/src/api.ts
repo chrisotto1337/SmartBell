@@ -16,6 +16,8 @@ export interface Member {
 export interface FamilyMember extends Member {
   passkeyCount: number;
   deviceCount: number;
+  /** Minutes of apps per day on their clocks, null: no limit. */
+  appMinutes: number | null;
   pendingInvitation: { id: string; expiresAt: number } | null;
 }
 
@@ -49,6 +51,7 @@ export interface Device {
   online: boolean;
   skin: { id: string; name: string } | null;
   apps: { id: string; name: string }[];
+  appLimit: { minutes: number | null; supported: boolean };
   night: Night;
   timeZone: { name: string; supported: boolean };
   battery: { percent: number; charging: boolean; at: number } | null;
@@ -271,6 +274,8 @@ export const api = {
   cancelInvite: (memberId: string) => call("DELETE", `/family/members/${memberId}/invitations`),
   signOutEverywhere: (memberId: string) => call("DELETE", `/family/members/${memberId}/passkeys`),
   setRole: (memberId: string, role: Role) => call("PATCH", `/family/members/${memberId}`, { role }),
+  setAppTime: (memberId: string, minutes: number | null) =>
+    call("PUT", `/family/members/${memberId}/app-time`, { minutes }),
   removeMember: (memberId: string) => call("DELETE", `/family/members/${memberId}`),
 
   devices: (memberId?: string) =>

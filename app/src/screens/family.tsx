@@ -64,6 +64,9 @@ export function FamilyScreen({ me }: { me: Me }) {
                   <ClockList memberId={m.id} nickname={m.nickname} own={false} />
                 </div>
               )}
+              {open === m.id && (m.id === self.id || canModify(m)) && (
+                <AppTime key={`${m.id}:${m.appMinutes}`} member={m} reload={load} />
+              )}
               {open === m.id && (
                 <div class="member-actions">
                   {(m.id === self.id || canModify(m)) && (
@@ -174,5 +177,55 @@ export function FamilyScreen({ me }: { me: Me }) {
 
       {sheet && <InviteSheet nickname={sheet.nickname} invite={sheet.invite} onClose={() => setSheet(null)} />}
     </Screen>
+  );
+}
+
+/** Daily budget for all apps on this member's clocks. */
+function AppTime({ member, reload }: { member: FamilyMember; reload: () => Promise<void> }) {
+  const [on, setOn] = useState(member.appMinutes !== null);
+  const [minutes, setMinutes] = useState(String(member.appMinutes ?? 10));
+  const action = useAction();
+  const wanted = on ? Number(minutes) : null;
+  return (
+    <form
+      class="form member-clocks"
+      onSubmit={(e) => {
+        e.preventDefault();
+        action.run(async () => {
+          await api.setAppTime(member.id, wanted);
+          await reload();
+        });
+      }}
+    >
+      <h3>{t("appTime.title")}</h3>
+      <label class="switch-row">
+        <span>{t("appTime.on")}</span>
+        <span class="switch">
+          <input type="checkbox" role="switch" checked={on} onChange={(e) => setOn(e.currentTarget.checked)} />
+          <span aria-hidden="true" />
+        </span>
+      </label>
+      {on && (
+        <Field label={t("appTime.minutes")} hint={t("appTime.hint")}>
+          {(p) => (
+            <input
+              {...p}
+              type="number"
+              inputMode="numeric"
+              required
+              min={1}
+              max={240}
+              step={1}
+              value={minutes}
+              onInput={(e) => setMinutes(e.currentTarget.value)}
+            />
+          )}
+        </Field>
+      )}
+      <button class="secondary" disabled={action.busy || wanted === member.appMinutes}>
+        {t("device.save")}
+      </button>
+      <Notice error={action.error} />
+    </form>
   );
 }

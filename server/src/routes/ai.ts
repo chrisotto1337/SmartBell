@@ -1,5 +1,5 @@
 import { Hono, type Context } from "hono";
-import { canManageFor, canModify } from "../access";
+import { canManageFor, mayControl } from "../access";
 import {
   AGE_GROUPS,
   aiConfigured,
@@ -32,11 +32,6 @@ async function visible(c: Context<AppEnv>, id: string): Promise<MemberRow | null
   if (id === me.id) return me;
   const other = await getMember(c.env.DB, id);
   return other && canManageFor(me, other) ? other : null;
-}
-
-/** Only family admins change a profile or read a kid's conversations: for themselves, or for kids they manage. */
-function mayControl(me: MemberRow, member: MemberRow): boolean {
-  return me.role === "admin" && (me.id === member.id || canModify(me, member));
 }
 
 ai.get("/profiles/:memberId", async (c) => {

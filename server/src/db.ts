@@ -16,6 +16,8 @@ export interface MemberRow {
   is_maintainer: number;
   locale: string | null;
   created_at: number;
+  /** Minutes of apps per day, null: no limit. */
+  app_minutes: number | null;
 }
 
 export interface PasskeyRow {
@@ -83,6 +85,7 @@ export async function createMember(
     is_maintainer: input.isMaintainer ? 1 : 0,
     locale: null,
     created_at: now(),
+    app_minutes: null,
   };
   try {
     await db

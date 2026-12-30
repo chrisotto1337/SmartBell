@@ -86,6 +86,7 @@ export async function deviceConfig(db: D1Database, device: DeviceRow, aiReady = 
     night: nightJson(device),
     ...(timeZone ? { timeZone } : {}),
     ai: { enabled: aiReady && (await getProfile(db, device.member_id)).enabled === 1 },
+    ...(owner?.app_minutes ? { appMinutes: owner.app_minutes } : {}),
     apps: apps.map((a) => ({ id: a.id, name: a.name, version: a.version })),
     plugins: (await devicePlugins(db, device.id))
       .filter((p) => supportsPlugins(device.capabilities, p.arch))

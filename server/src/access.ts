@@ -11,6 +11,11 @@ export function canModify(actor: MemberRow, target: MemberRow): boolean {
   return target.role === "member" || actor.is_maintainer === 1;
 }
 
+/** Parental settings: a family admin decides, for themselves or for someone they manage. */
+export function mayControl(actor: MemberRow, target: MemberRow): boolean {
+  return actor.role === "admin" && (actor.id === target.id || canModify(actor, target));
+}
+
 /** Can `actor` see and change things that belong to `owner` (devices, alarms)? */
 export function canManageFor(actor: MemberRow, owner: MemberRow): boolean {
   return actor.id === owner.id || canModify(actor, owner);

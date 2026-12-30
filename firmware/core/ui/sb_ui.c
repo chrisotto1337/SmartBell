@@ -1402,20 +1402,20 @@ void sb_ui_render(const sb_view_t *v) {
     set_text(U.talk_status, v->talk_status, o->talk_status, f);
     set_text(U.talk_heard, v->talk_heard, o->talk_heard, f);
     set_text(U.talk_text, v->talk_text, o->talk_text, f);
-    if (f || v->app_count != o->app_count || memcmp(v->app_names, o->app_names, sizeof(v->app_names)) != 0) {
+    if (f || v->app_count != o->app_count || v->app_locked != o->app_locked || memcmp(v->app_names, o->app_names, sizeof(v->app_names)) != 0) {
         for (int i = 0; i < SB_MAX_APPS; i++) {
-            lv_obj_set_hidden(U.launcher_btns[i], i >= v->app_count);
+            lv_obj_set_hidden(U.launcher_btns[i], v->app_locked || i >= v->app_count);
             if (i < v->app_count) lv_label_set_text(U.launcher_labels[i], v->app_names[i]);
         }
-        lv_obj_set_hidden(U.apps_empty, v->app_count > 0);
+        lv_obj_set_hidden(U.apps_empty, v->app_count > 0 && !v->app_locked);
+        lv_label_set_text(U.apps_empty, sb_text(v->locale, v->app_locked ? SB_TXT_APPS_LOCKED : SB_TXT_APPS_NONE));
     }
+    set_text(U.apps_title, v->apps_title, o->apps_title, f);
     if (f) {
         static const sb_text_id_t NAMES[M_COUNT] = {SB_TXT_APPS,       SB_TXT_MENU_TALK, SB_TXT_WIFI,
                                                      SB_TXT_BRIGHTNESS, SB_TXT_BATTERY,   SB_TXT_INFO};
         for (int i = 0; i < M_COUNT; i++) lv_label_set_text(U.menu_labels[i], sb_text(v->locale, NAMES[i]));
         lv_label_set_text(U.menu_hint, sb_text(v->locale, SB_TXT_MENU_CLOSE));
-        lv_label_set_text(U.apps_title, sb_text(v->locale, SB_TXT_APPS));
-        lv_label_set_text(U.apps_empty, sb_text(v->locale, SB_TXT_APPS_NONE));
         lv_label_set_text(U.bright_title, sb_text(v->locale, SB_TXT_BRIGHTNESS));
         lv_label_set_text(U.bright_note, sb_text(v->locale, SB_TXT_BRIGHTNESS_NIGHT));
         lv_label_set_text(U.info_title, sb_text(v->locale, SB_TXT_INFO));
